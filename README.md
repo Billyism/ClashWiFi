@@ -11,7 +11,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 - 两种工作模式：
   - **正常模式**：主 Wi-Fi 连上指定热点时，切到正常订阅（三毛+喵喵），并**关闭 TUN**。
   - **工位模式**：主 Wi-Fi 未连热点时，先确保 USB Wi-Fi 连上指定 SSID（如 `WORK-WIFI`）且有有效 IPv4/网关，再切到工位订阅，最后**开启 TUN**。
-- 轮询间隔默认 10 分钟；启动时立即检测一次；状态已经一致时不重复写 API。
+- 轮询间隔默认 10 分钟，可在设置中选择 30 秒 / 1 分钟 / 3 分钟 / 5 分钟 / 10 分钟或自行输入；启动时立即检测一次；状态已经一致时不重复写 API。
 - **断网/网络变化即时触发**：监听 Windows 网络可用性与地址变化事件，Wi-Fi 断开、重连或切换后约 2 秒自动立即检测一次，不必等 10 分钟轮询。
 - 托盘图标颜色区分模式；悬浮提示显示模式、TUN 状态、WLAN 与 USB 当前 SSID。
 - 原生设置窗口：Wi-Fi 扫描、网卡下拉、订阅按 Clash Verge 名称下拉、自动读取 API 地址/密钥。
@@ -72,7 +72,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 
 ## 设置界面说明
 
-- **Wi-Fi**：轮询间隔（秒）；主/ USB 无线网卡下拉选择；SSID 可编辑下拉框 + 扫描附近 Wi-Fi；自动重连选项。
+- **Wi-Fi**：轮询间隔（下拉可选 30 秒 / 1 分钟 / 3 分钟 / 5 分钟 / 10 分钟，也支持手动输入）；主/ USB 无线网卡下拉选择；SSID 可编辑下拉框 + 扫描附近 Wi-Fi；自动重连选项。
 - **订阅**：自动显示 Clash Verge 配置目录、API 地址与密钥读取状态；正常/工位订阅按 Verge 中的订阅名称选择。
 - **工位与路由**：工位主机地址/端口、TCP 探测、指定网段路由只读检查。
 - **行为与日志**：TUN 开关、气泡通知、开机自动启动、Wi-Fi 连接超时（秒）、API 超时（秒）、单日志文件上限（MB）。
@@ -83,7 +83,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `pollIntervalSeconds` | `600` | 轮询间隔（秒），10–86400 |
+| `pollIntervalSeconds` | `600` | 轮询间隔（秒），10–86400；设置界面可选 30秒/1分钟/3分钟/5分钟/10分钟，也可手填秒数或带“秒/分钟”的数值 |
 | `wifi.hotspotAdapter` | `WLAN` | 主 Wi-Fi 网卡别名 |
 | `wifi.hotspotSsid` | `""` | 主热点 SSID（首次运行向导选择） |
 | `wifi.usbAdapter` | `WLAN 3` | USB Wi-Fi 网卡别名 |
@@ -128,7 +128,7 @@ powershell -ExecutionPolicy Bypass -File D:\code\clashwifi\build_installer.ps1
 产物：
 - `dist\ClashWifi.exe`：托盘程序
 - `tests\ClashWifi.Test.exe`：只读自测程序
-- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.1）
+- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.2）
 
 ## 测试与诊断（只读，不会切换模式）
 

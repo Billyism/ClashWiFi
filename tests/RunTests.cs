@@ -26,6 +26,7 @@ namespace ClashWifiTests
             if (localCfgErr != null) Console.WriteLine("NOTE: local config not loaded (" + localCfgErr + ")");
 
             TestMiniJson();
+            TestPollInterval();
             TestConfig(cfg);
             TestTunPatchShape();
             TestSections();
@@ -75,6 +76,23 @@ namespace ClashWifiTests
             Dictionary<string, object> d3 = MiniJson.Parse(pretty) as Dictionary<string, object>;
             Check(d3 != null && (string)d3["c"] == "中文\"x\"" && Convert.ToInt64(d3["a"]) == 1, "json pretty roundtrip", null);
             Check(pretty.IndexOf("\n  \"a\":", StringComparison.Ordinal) >= 0, "json pretty indentation", null);
+        }
+
+        private static void TestPollInterval()
+        {
+            int sec;
+            Check(SettingsForm.TryParsePollInterval("30秒", out sec) && sec == 30, "poll interval 30秒", null);
+            Check(SettingsForm.TryParsePollInterval("1分钟", out sec) && sec == 60, "poll interval 1分钟", null);
+            Check(SettingsForm.TryParsePollInterval("3分钟", out sec) && sec == 180, "poll interval 3分钟", null);
+            Check(SettingsForm.TryParsePollInterval("5分钟", out sec) && sec == 300, "poll interval 5分钟", null);
+            Check(SettingsForm.TryParsePollInterval("10分钟", out sec) && sec == 600, "poll interval 10分钟", null);
+            Check(SettingsForm.TryParsePollInterval("90", out sec) && sec == 90, "poll interval raw seconds", null);
+            Check(SettingsForm.TryParsePollInterval("1.5分钟", out sec) && sec == 90, "poll interval decimal minutes", null);
+            Check(SettingsForm.TryParsePollInterval("2m", out sec) && sec == 120, "poll interval m suffix", null);
+            Check(SettingsForm.TryParsePollInterval("45s", out sec) && sec == 45, "poll interval s suffix", null);
+            Check(!SettingsForm.TryParsePollInterval("abc", out sec), "poll interval rejects text", null);
+            Check(!SettingsForm.TryParsePollInterval("5", out sec), "poll interval rejects below 10s", null);
+            Check(!SettingsForm.TryParsePollInterval("999999", out sec), "poll interval rejects above max", null);
         }
 
         private static void TestConfig(AppConfig cfg)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -21,7 +22,7 @@ namespace ClashWifi
         private readonly ToolTip _tip = new ToolTip();
 
         // Wi-Fi tab
-        private NumericUpDown _poll;
+        private ComboBox _poll;
         private ComboBox _hotspotAdapter, _hotspotSsid;
         private ComboBox _usbAdapter, _usbSsid;
         private CheckBox _autoHotspot, _autoUsb;
@@ -64,7 +65,9 @@ namespace ClashWifi
             TableLayoutPanel tWifi = NewTable(8);
             int r = 0;
             _scanButton = AddButton(tWifi, r++, "刷新网卡 / 扫描附近 Wi-Fi", delegate { RefreshAdapters(); StartScan(true); });
-            _poll = AddNum(tWifi, r++, "轮询间隔（秒）", cfg.PollIntervalSeconds, 10, 86400, "每隔多少秒自动检测一次；启动时也会立即检测一次");
+            _poll = AddCombo(tWifi, r++, "轮询间隔", true, "自动检测的间隔；可直接选择 30秒 / 1分钟 / 3分钟 / 5分钟 / 10分钟，也可手动输入秒数或带“秒/分钟”的数值（范围 10–86400 秒）；启动时也会立即检测一次");
+            _poll.Items.AddRange(new object[] { "30秒", "1分钟", "3分钟", "5分钟", "10分钟" });
+            _poll.Text = FormatPollInterval(cfg.PollIntervalSeconds);
             _hotspotAdapter = AddCombo(tWifi, r++, "主 Wi-Fi 网卡", false, "从本机无线网卡中选择");
             _hotspotSsid = AddCombo(tWifi, r++, "主 Wi-Fi 热点（SSID）", true, "点击上方按钮扫描附近 Wi-Fi 后选择；连上它时进入正常模式");
             _usbAdapter = AddCombo(tWifi, r++, "USB Wi-Fi 网卡", false, "从本机无线网卡中选择");
@@ -159,6 +162,52 @@ namespace ClashWifi
             if (sec < 1) sec = 1;
             if (sec > 120) sec = 120;
             return sec;
+        }
+
+        private static string FormatPollInterval(int seconds)
+        {
+            if (seconds >= 60 && seconds % 60 == 0) return (seconds / 60) + "分钟";
+            return seconds + "秒";
+        }
+
+        internal static bool TryParsePollInterval(string text, out int seconds)
+        {
+            seconds = 0;
+            string s = (text ?? "").Trim().ToLowerInvariant().Replace(" ", "");
+            if (s.Length == 0) return false;
+            double multiplier = 1;
+            string[] minuteSuffixes = new string[] { "分钟", "分", "mins", "min", "m" };
+            string[] secondSuffixes = new string[] { "秒钟", "秒", "secs", "sec", "s" };
+            bool matched = false;
+            foreach (string suf in minuteSuffixes)
+            {
+                if (s.EndsWith(suf))
+                {
+                    s = s.Substring(0, s.Length - suf.Length);
+                    multiplier = 60;
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched)
+            {
+                foreach (string suf in secondSuffixes)
+                {
+                    if (s.EndsWith(suf))
+                    {
+                        s = s.Substring(0, s.Length - suf.Length);
+                        multiplier = 1;
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+            double v;
+            if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return false;
+            double total = v * multiplier;
+            if (total < 10 || total > 86400) return false;
+            seconds = (int)Math.Round(total);
+            return true;
         }
 
         private static TableLayoutPanel NewTable(int rows)
@@ -464,6 +513,12 @@ namespace ClashWifi
                 MessageBox.Show("请填写工位主机地址。", "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+            int pollSeconds;
+            if (!TryParsePollInterval(_poll.Text, out pollSeconds))
+            {
+                MessageBox.Show("轮询间隔格式不正确，请输入 10–86400 秒之间的数值，或选择 30秒 / 1分钟 / 3分钟 / 5分钟 / 10分钟。", "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
 
             Dictionary<string, object> wifi = new Dictionary<string, object>();
             wifi["hotspotAdapter"] = hotspotAdapter;
@@ -500,7 +555,7 @@ namespace ClashWifi
             logging["maxBytes"] = (long)Math.Round((double)_logMb.Value * 1024.0 * 1024.0);
 
             Dictionary<string, object> root = new Dictionary<string, object>();
-            root["pollIntervalSeconds"] = (long)_poll.Value;
+            root["pollIntervalSeconds"] = (long)pollSeconds;
             root["wifi"] = wifi;
             root["clash"] = clash;
             root["zero"] = zero;
