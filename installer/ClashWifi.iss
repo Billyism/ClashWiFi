@@ -1,6 +1,6 @@
 ; ClashWiFi Inno Setup script (per-user install, no admin required)
 #define MyAppName "ClashWiFi"
-#define MyAppVersion "1.0.7"
+#define MyAppVersion "1.0.8"
 #define MyAppPublisher "Any"
 #define MyAppExeName "ClashWifi.exe"
 
@@ -22,6 +22,8 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName={#MyAppName}
+UninstallDisplayIcon={app}\ClashWifi.exe
+SetupIconFile=..\assets\app.ico
 SetupLogging=yes
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup

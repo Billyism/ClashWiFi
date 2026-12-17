@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Net.NetworkInformation;
+using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -37,8 +38,8 @@ namespace ClashWifi
             _orch = orch;
             IntPtr forceHandle = _marshal.Handle; // create handle on the UI thread for BeginInvoke marshaling
 
-            _iconNormal = MakeIcon(Color.FromArgb(46, 160, 67), "C");
-            _iconZero = MakeIcon(Color.FromArgb(230, 126, 34), "工");
+            _iconNormal = LoadIconResource("ClashWifi.tray_normal.ico", Color.FromArgb(46, 160, 67), "C");
+            _iconZero = LoadIconResource("ClashWifi.tray_work.ico", Color.FromArgb(230, 126, 34), "工");
 
             _statusItem.Enabled = false;
             _wifiItem.Enabled = false;
@@ -211,6 +212,25 @@ namespace ClashWifi
             if (string.IsNullOrEmpty(text) || text.Length <= maxLength) return text ?? "";
             if (maxLength <= 1) return text.Substring(0, maxLength);
             return text.Substring(0, maxLength - 1) + "…";
+        }
+
+        private static Icon LoadIconResource(string resourceName, Color fallbackColor, string fallbackLetter)
+        {
+            try
+            {
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+                {
+                    if (stream != null)
+                    {
+                        using (Icon loaded = new Icon(stream))
+                        {
+                            return (Icon)loaded.Clone();
+                        }
+                    }
+                }
+            }
+            catch { }
+            return MakeIcon(fallbackColor, fallbackLetter);
         }
 
         private static Icon MakeIcon(Color color, string letter)

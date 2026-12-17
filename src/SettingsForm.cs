@@ -51,6 +51,8 @@ namespace ClashWifi
             _onSaved = onSaved;
 
             Text = "ClashWiFi 设置";
+            Icon appIcon = LoadAppIcon();
+            if (appIcon != null) this.Icon = appIcon;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(720, 620);
             MinimumSize = new Size(600, 500);
@@ -154,6 +156,26 @@ namespace ClashWifi
             RefreshProfiles();
             RefreshEndpointInfo();
             Shown += delegate { StartScan(false); };
+        }
+
+        private static Icon LoadAppIcon()
+        {
+            try
+            {
+                using (Stream stream = typeof(SettingsForm).Assembly.GetManifestResourceStream("ClashWifi.app.ico"))
+                {
+                    if (stream != null)
+                    {
+                        using (Icon loaded = new Icon(stream))
+                        {
+                            return (Icon)loaded.Clone();
+                        }
+                    }
+                }
+            }
+            catch { }
+            try { return Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+            catch { return null; }
         }
 
         private static decimal MillisToSeconds(int ms)

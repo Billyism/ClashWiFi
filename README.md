@@ -129,7 +129,10 @@ powershell -ExecutionPolicy Bypass -File D:\code\clashwifi\build_installer.ps1
 产物：
 - `dist\ClashWifi.exe`：托盘程序
 - `tests\ClashWifi.Test.exe`：只读自测程序
-- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.7）
+- `assets\app.ico`：应用主图标（设置窗口、开始菜单、exe、安装/卸载项）
+- `assets\tray_normal.ico`、`assets\tray_work.ico`：托盘正常/工位模式图标
+- `tools\GenerateIcons.cs`：图标生成源码（多尺寸 ICO 绘制）
+- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.8）
 
 ## 测试与诊断（只读，不会切换模式）
 
