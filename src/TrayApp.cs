@@ -154,7 +154,11 @@ namespace ClashWifi
                 _wifiItem.Text = string.Format("WLAN={0}  USB={1}", ShowSsid(s.WlanSsid), ShowSsid(s.UsbSsid));
                 _timeItem.Text = "更新时间：" + s.Timestamp.ToString("yyyy-MM-dd HH:mm:ss");
 
-                string tooltip = string.Format("ClashWiFi | {0} | WLAN:{1} | USB:{2}", ShortMode(s.Mode), ShowSsid(s.WlanSsid), ShowSsid(s.UsbSsid));
+                string nl = Environment.NewLine;
+                string tooltip = "ClashWiFi" + nl
+                    + ClipText(ShortMode(s.Mode), 10) + nl
+                    + "WLAN:" + ClipText(ShowSsid(s.WlanSsid), 15) + nl
+                    + "USB:" + ClipText(ShowSsid(s.UsbSsid), 15);
                 if (tooltip.Length > 63) tooltip = tooltip.Substring(0, 63);
                 _notify.Text = tooltip;
                 _notify.Icon = s.IsZero ? _iconZero : _iconNormal;
@@ -193,6 +197,13 @@ namespace ClashWifi
         private static string ShowSsid(string ssid)
         {
             return string.IsNullOrEmpty(ssid) ? "-" : ssid;
+        }
+
+        private static string ClipText(string text, int maxLength)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length <= maxLength) return text ?? "";
+            if (maxLength <= 1) return text.Substring(0, maxLength);
+            return text.Substring(0, maxLength - 1) + "…";
         }
 
         private static Icon MakeIcon(Color color, string letter)
