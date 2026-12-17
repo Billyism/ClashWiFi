@@ -1,0 +1,199 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using ClashWifi;
+
+namespace ClashWifiTests
+{
+    internal static class RunTests
+    {
+        private static int _failed;
+        private static int _passed;
+
+        private static void Check(bool condition, string name, string detail)
+        {
+            if (condition) { _passed++; Console.WriteLine("PASS  " + name); }
+            else { _failed++; Console.WriteLine("FAIL  " + name + (detail == null ? "" : " :: " + detail)); }
+        }
+
+        private static int Main(string[] args)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            AppConfig cfg = new AppConfig();
+            string localCfgErr = cfg.ReloadFromFile();
+            Console.WriteLine("== ClashWiFi logic tests (read-only, no mode switching) ==");
+            if (localCfgErr != null) Console.WriteLine("NOTE: local config not loaded (" + localCfgErr + ")");
+
+            TestMiniJson();
+            TestConfig(cfg);
+            TestTunPatchShape();
+            TestSections();
+
+            Logger log = new Logger(cfg);
+            PayloadBuilder pb = new PayloadBuilder(cfg, log);
+            TestPayloads(pb);
+
+            Console.WriteLine();
+            Console.WriteLine("== Dry-run diagnostics (read-only) ==");
+            try
+            {
+                string report = Diagnostics.BuildDryRunReport(cfg, log);
+                Console.WriteLine(report);
+                string reportFile = Path.Combine(Path.GetTempPath(), "clashwifi-test", "dryrun-report.txt");
+                Directory.CreateDirectory(Path.GetDirectoryName(reportFile));
+                File.WriteAllText(reportFile, report, new UTF8Encoding(false));
+                Console.WriteLine("Report saved: " + reportFile);
+            }
+            catch (Exception ex)
+            {
+                Check(false, "dry-run diagnostics", ex.ToString());
+            }
+
+            Console.WriteLine();
+            Console.WriteLine(string.Format("SUMMARY: passed={0}, failed={1}", _passed, _failed));
+            return _failed == 0 ? 0 : 1;
+        }
+
+        private static void TestMiniJson()
+        {
+            string sample = "{\"a\":1,\"b\":true,\"c\":\"中文\\\"x\\\"\",\"d\":[1,2.5,null,false],\"e\":{\"nested\":\"ok\"}}";
+            object parsed = MiniJson.Parse(sample);
+            Dictionary<string, object> d = parsed as Dictionary<string, object>;
+            Check(d != null, "json parse object", null);
+            if (d == null) return;
+            Check(Convert.ToInt64(d["a"]) == 1, "json number int", null);
+            Check(d["b"] is bool && (bool)d["b"], "json bool", null);
+            Check((string)d["c"] == "中文\"x\"", "json escaped string", (string)d["c"]);
+            List<object> arr = d["d"] as List<object>;
+            Check(arr != null && arr.Count == 4 && arr[2] == null, "json array", null);
+            string reserialized = MiniJson.Serialize(parsed);
+            Dictionary<string, object> d2 = MiniJson.Parse(reserialized) as Dictionary<string, object>;
+            Check(d2 != null && (string)d2["c"] == "中文\"x\"", "json roundtrip", reserialized);
+
+            string pretty = MiniJson.SerializePretty(parsed);
+            Dictionary<string, object> d3 = MiniJson.Parse(pretty) as Dictionary<string, object>;
+            Check(d3 != null && (string)d3["c"] == "中文\"x\"" && Convert.ToInt64(d3["a"]) == 1, "json pretty roundtrip", null);
+            Check(pretty.IndexOf("\n  \"a\":", StringComparison.Ordinal) >= 0, "json pretty indentation", null);
+        }
+
+        private static void TestConfig(AppConfig cfg)
+        {
+            AppConfig def = new AppConfig();
+            string err = def.ApplyJson(AppConfig.DefaultConfigJson);
+            Check(err == null, "default config json parses", err);
+            Check(def.PollIntervalSeconds == 600 && string.IsNullOrEmpty(def.HotspotSsid) && string.IsNullOrEmpty(def.UsbSsid), "generic defaults have no machine-specific Wi-Fi", null);
+            Check(string.IsNullOrEmpty(def.SanmaoProfileUid) && string.IsNullOrEmpty(def.ZeroProfileUid) && string.IsNullOrEmpty(def.ZeroHost), "generic defaults have no profile uids/host", null);
+            Check(def.ConnectTimeoutMs == 5000 && def.HttpTimeoutMs == 5000, "default timeouts are 5s", null);
+            Check(def.LogMaxBytes == 1048576, "default log max is 1MB", null);
+            string detected = def.ConfigDir;
+            Check(!string.IsNullOrEmpty(detected), "Clash Verge config dir auto-detected", detected);
+            List<ClashProfile> profiles = ProfileStore.LoadProfiles(def);
+            if (profiles.Count > 0)
+            {
+                bool foundNormal = false, foundZero = false;
+                foreach (ClashProfile p in profiles)
+                {
+                    if (p.Uid == cfg.SanmaoProfileUid) foundNormal = true;
+                    if (p.Uid == cfg.ZeroProfileUid) foundZero = true;
+                }
+                Check(foundNormal && foundZero, "normal and zero profiles present in profiles.yaml", null);
+                string zeroMarker = ProfileStore.DetectFirstProxyName(cfg.ZeroProfilePath);
+                Check(!string.IsNullOrEmpty(zeroMarker), "Zero proxy marker auto-detected", zeroMarker);
+            }
+
+            string custom = "{\"pollIntervalSeconds\":120,\"wifi\":{\"hotspotAdapter\":\"Wi-Fi\",\"hotspotSsid\":\"PhoneSSID\",\"usbAdapter\":\"WLAN 9\",\"usbSsid\":\"CampusSSID\",\"autoConnectHotspot\":false,\"autoConnectUsb\":false},\"clash\":{\"configDir\":\"D:\\\\verge\",\"normalProfileUid\":\"N1\",\"normalProfileFile\":\"\",\"zeroProfileUid\":\"Z1\",\"zeroProfileFile\":\"custom-zero.yaml\",\"zeroProxyMarker\":\"ZeroX\",\"controller\":\"http://127.0.0.1:9999\",\"secret\":\"abc\"},\"zero\":{\"host\":\"10.9.9.9\",\"port\":7999,\"probeTcp\":false},\"route\":{\"checkEnabled\":false,\"destination\":\"172.16.0.0\",\"mask\":\"255.240.0.0\"},\"behavior\":{\"tunOnNormal\":true,\"tunOnZero\":false,\"notifyBalloon\":false},\"timeouts\":{\"connectMs\":5000,\"httpMs\":3000},\"logging\":{\"maxBytes\":102400}}";
+            AppConfig c = new AppConfig();
+            err = c.ApplyJson(custom);
+            Check(err == null, "custom config json parses", err);
+            Check(c.PollIntervalSeconds == 120, "config pollInterval", null);
+            Check(c.HotspotAdapter == "Wi-Fi" && c.HotspotSsid == "PhoneSSID" && !c.AutoConnectHotspot, "config wifi hotspot", null);
+            Check(c.UsbAdapter == "WLAN 9" && c.UsbSsid == "CampusSSID" && !c.AutoConnectUsb, "config wifi usb", null);
+            Check(c.ConfigDir == "D:\\verge", "config clash dir", c.ConfigDir);
+            Check(c.NormalProfilePath.EndsWith("N1.yaml", StringComparison.Ordinal), "config normal profile path", c.NormalProfilePath);
+            Check(c.ZeroProfilePath.EndsWith("custom-zero.yaml", StringComparison.Ordinal), "config zero profile file", c.ZeroProfilePath);
+            Check(c.ZeroProxyMarker == "ZeroX" && c.ClashController == "http://127.0.0.1:9999" && c.ClashSecret == "abc", "config clash endpoint overrides", null);
+            Check(c.ZeroHost == "10.9.9.9" && c.ZeroPort == 7999 && !c.ProbeTcp, "config zero", null);
+            Check(!c.RouteCheckEnabled && c.RouteDestination == "172.16.0.0" && c.RouteMask == "255.240.0.0", "config route", null);
+            Check(c.TunOnNormal && !c.TunOnZero && !c.NotifyBalloon, "config behavior", null);
+            Check(c.ConnectTimeoutMs == 5000 && c.HttpTimeoutMs == 3000, "config timeouts", null);
+            Check(c.LogMaxBytes == 102400, "config logging", null);
+
+            err = c.ApplyJson("{ not valid json");
+            Check(err != null, "invalid config json reports error", null);
+            err = c.ApplyJson("[]");
+            Check(err != null, "non-object config json reports error", null);
+        }
+
+        private static void TestTunPatchShape()
+        {
+            string configs = "{\"mixed-port\":7890,\"tun\":{\"enable\":false,\"stack\":\"System\",\"mtu\":1500,\"dns-hijack\":[\"any:53\"],\"auto-route\":true},\"mode\":\"rule\"}";
+            Dictionary<string, object> root = MiniJson.Parse(configs) as Dictionary<string, object>;
+            Dictionary<string, object> tun = root["tun"] as Dictionary<string, object>;
+            tun["enable"] = true;
+            Dictionary<string, object> wrapper = new Dictionary<string, object>();
+            wrapper["tun"] = tun;
+            string body = MiniJson.Serialize(wrapper);
+            Dictionary<string, object> reparsed = MiniJson.Parse(body) as Dictionary<string, object>;
+            Dictionary<string, object> tun2 = reparsed["tun"] as Dictionary<string, object>;
+            Check(tun2["enable"] is bool && (bool)tun2["enable"], "tun patch enable=true", body);
+            Check((string)tun2["stack"] == "System", "tun patch preserves stack", body);
+            Check(Convert.ToInt64(tun2["mtu"]) == 1500, "tun patch preserves mtu", body);
+            List<object> hijack = tun2["dns-hijack"] as List<object>;
+            Check(hijack != null && hijack.Count == 1 && (string)hijack[0] == "any:53", "tun patch preserves dns-hijack", body);
+            Check(body.StartsWith("{\"tun\":{"), "tun patch body is {\"tun\":{...}}", body);
+        }
+
+        private static void TestSections()
+        {
+            string yaml = "# comment\r\nproxies:\r\n  - name: a\r\n    server: 1.2.3.4\r\nrules:\r\n  - MATCH,DIRECT\r\n";
+            List<KeyValuePair<string, string>> secs = PayloadBuilder.ParseSections(yaml);
+            Check(secs.Count == 2, "section count", secs.Count.ToString());
+            if (secs.Count == 2)
+            {
+                Check(secs[0].Key == "proxies" && secs[0].Value.IndexOf("server: 1.2.3.4") >= 0, "section proxies", null);
+                Check(secs[1].Key == "rules" && secs[1].Value.IndexOf("MATCH,DIRECT") >= 0, "section rules", null);
+            }
+        }
+
+        private static void TestPayloads(PayloadBuilder pb)
+        {
+            string outDir = Path.Combine(Path.GetTempPath(), "clashwifi-test");
+            Directory.CreateDirectory(outDir);
+
+            PayloadCheck sm = pb.CheckSanmao();
+            Check(sm.Valid, "三毛 payload builds", sm.Detail);
+            Console.WriteLine(string.Format("      三毛: len={0}, template={1}", sm.Length, sm.Source ?? "-"));
+            if (sm.Valid)
+            {
+                try
+                {
+                    string smYaml = pb.BuildSanmaoPayload();
+                    string smPath = Path.Combine(outDir, "sanmao-merged.yaml");
+                    File.WriteAllText(smPath, smYaml, new UTF8Encoding(false));
+                    Console.WriteLine("      dumped: " + smPath);
+                    Check(smYaml.IndexOf("external-controller:", StringComparison.Ordinal) >= 0, "三毛 has external-controller", null);
+                    Check(smYaml.IndexOf("proxy-groups:", StringComparison.Ordinal) >= 0, "三毛 has proxy-groups", null);
+                    Check(smYaml.IndexOf("192.0.2.10", StringComparison.Ordinal) < 0, "三毛 has no Zero host", null);
+                }
+                catch (Exception ex) { Check(false, "三毛 payload dump", ex.Message); }
+            }
+
+            PayloadCheck z = pb.CheckZero();
+            Check(z.Valid, "Zero payload builds", z.Detail);
+            Console.WriteLine(string.Format("      Zero: len={0}", z.Length));
+            if (z.Valid)
+            {
+                try
+                {
+                    string zYaml = pb.BuildZeroPayload();
+                    string zPath = Path.Combine(outDir, "zero-payload.yaml");
+                    File.WriteAllText(zPath, zYaml, new UTF8Encoding(false));
+                    Console.WriteLine("      dumped: " + zPath);
+                    Check(zYaml.IndexOf("192.0.2.10", StringComparison.Ordinal) >= 0, "Zero has Zero host", null);
+                }
+                catch (Exception ex) { Check(false, "Zero payload dump", ex.Message); }
+            }
+        }
+    }
+}

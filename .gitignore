@@ -1,0 +1,11 @@
+# Build outputs
+dist/
+tests/*.exe
+*.exe
+*.dll
+*.pdb
+*.user
+
+# Logs / local files
+*.log
+.vs/

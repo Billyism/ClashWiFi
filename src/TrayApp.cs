@@ -1,0 +1,204 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Windows.Forms;
+
+namespace ClashWifi
+{
+    /// <summary>Native WinForms tray UI (NotifyIcon + ContextMenuStrip, no window).</summary>
+    public sealed class TrayApp : ApplicationContext
+    {
+        private readonly AppConfig _cfg;
+        private readonly Logger _log;
+        private readonly Orchestrator _orch;
+        private readonly Control _marshal = new Control();
+
+        private readonly NotifyIcon _notify = new NotifyIcon();
+        private readonly ContextMenuStrip _menu = new ContextMenuStrip();
+        private readonly ToolStripMenuItem _statusItem = new ToolStripMenuItem("状态：启动中…");
+        private readonly ToolStripMenuItem _wifiItem = new ToolStripMenuItem("WLAN=-  USB=-");
+        private readonly ToolStripMenuItem _timeItem = new ToolStripMenuItem("更新时间：-");
+        private readonly Icon _iconNormal;
+        private readonly Icon _iconZero;
+
+        private string _lastModeKey;
+        private bool _hasStatus;
+
+        public TrayApp(AppConfig cfg, Logger log, Orchestrator orch)
+        {
+            _cfg = cfg;
+            _log = log;
+            _orch = orch;
+            IntPtr forceHandle = _marshal.Handle; // create handle on the UI thread for BeginInvoke marshaling
+
+            _iconNormal = MakeIcon(Color.FromArgb(46, 160, 67), "C");
+            _iconZero = MakeIcon(Color.FromArgb(230, 126, 34), "工");
+
+            _statusItem.Enabled = false;
+            _wifiItem.Enabled = false;
+            _timeItem.Enabled = false;
+
+            ToolStripMenuItem recheck = new ToolStripMenuItem("立即重新检测");
+            recheck.Click += delegate { _orch.RequestRecheck(); };
+            ToolStripMenuItem reloadConfig = new ToolStripMenuItem("重新加载配置并检测");
+            reloadConfig.Click += delegate { _orch.RequestReloadConfig(); };
+            ToolStripMenuItem settings = new ToolStripMenuItem("设置…");
+            settings.Click += delegate { ShowSettings(); };
+            ToolStripMenuItem openConfig = new ToolStripMenuItem("打开配置文件");
+            openConfig.Click += delegate
+            {
+                try { Process.Start("notepad.exe", "\"" + _cfg.ConfigFile + "\""); }
+                catch (Exception ex) { _log.Error("打开配置文件失败", ex); }
+            };
+            ToolStripMenuItem manualNormal = new ToolStripMenuItem("手动切到 三毛+喵喵");
+            manualNormal.Click += delegate { _orch.RequestManualNormal(); };
+            ToolStripMenuItem manualZero = new ToolStripMenuItem("手动切到工位模式（校验 USB 后切换 TUN）");
+            manualZero.Click += delegate { _orch.RequestManualZero(); };
+            ToolStripMenuItem openLog = new ToolStripMenuItem("打开日志文件");
+            openLog.Click += delegate
+            {
+                try
+                {
+                    if (!File.Exists(_log.LogFile))
+                    {
+                        Directory.CreateDirectory(_log.LogDir);
+                        File.WriteAllText(_log.LogFile, "");
+                    }
+                    Process.Start("notepad.exe", "\"" + _log.LogFile + "\"");
+                }
+                catch (Exception ex) { _log.Error("打开日志文件失败", ex); }
+            };
+            ToolStripMenuItem exit = new ToolStripMenuItem("退出");
+            exit.Click += delegate { ExitApp(); };
+
+            _menu.Items.Add(_statusItem);
+            _menu.Items.Add(_wifiItem);
+            _menu.Items.Add(_timeItem);
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add(recheck);
+            _menu.Items.Add(reloadConfig);
+            _menu.Items.Add(settings);
+            _menu.Items.Add(openConfig);
+            _menu.Items.Add(manualNormal);
+            _menu.Items.Add(manualZero);
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add(openLog);
+            _menu.Items.Add(exit);
+
+            _notify.Icon = _iconNormal;
+            _notify.Text = "ClashWiFi";
+            _notify.ContextMenuStrip = _menu;
+            _notify.Visible = true;
+            _notify.DoubleClick += delegate { _orch.RequestRecheck(); };
+
+            _orch.OnStatus = delegate(StatusSnapshot snap)
+            {
+                try { _marshal.BeginInvoke((MethodInvoker)delegate { ApplyStatus(snap); }); }
+                catch { }
+            };
+            _orch.Start();
+        }
+
+        private void ShowSettings()
+        {
+            try
+            {
+                using (SettingsForm f = new SettingsForm(_cfg, delegate { _orch.RequestReloadConfig(); }))
+                {
+                    f.ShowDialog();
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.Error("打开设置窗口失败", ex);
+                MessageBox.Show("打开设置窗口失败：" + ex.Message, "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void ApplyStatus(StatusSnapshot s)
+        {
+            try
+            {
+                _statusItem.Text = "状态：" + s.Mode;
+                _wifiItem.Text = string.Format("WLAN={0}  USB={1}", ShowSsid(s.WlanSsid), ShowSsid(s.UsbSsid));
+                _timeItem.Text = "更新时间：" + s.Timestamp.ToString("yyyy-MM-dd HH:mm:ss");
+
+                string tooltip = string.Format("ClashWiFi | {0} | WLAN:{1} | USB:{2}", ShortMode(s.Mode), ShowSsid(s.WlanSsid), ShowSsid(s.UsbSsid));
+                if (tooltip.Length > 63) tooltip = tooltip.Substring(0, 63);
+                _notify.Text = tooltip;
+                _notify.Icon = s.IsZero ? _iconZero : _iconNormal;
+
+                string key = s.IsZero + "|" + s.Mode;
+                if (_hasStatus && key != _lastModeKey && _cfg.NotifyBalloon)
+                {
+                    _notify.ShowBalloonTip(4000, "ClashWiFi", s.Mode, s.IsZero ? ToolTipIcon.Warning : ToolTipIcon.Info);
+                }
+                _lastModeKey = key;
+                _hasStatus = true;
+            }
+            catch (Exception ex)
+            {
+                _log.Error("更新托盘状态失败", ex);
+            }
+        }
+
+        private static string ShortMode(string mode)
+        {
+            if (mode == null) return "?";
+            if (mode.StartsWith("工位模式 + TUN")) return "工位模式+TUN";
+            if (mode.StartsWith("正常"))
+            {
+                if (mode.IndexOf("TUN 关", StringComparison.Ordinal) >= 0) return "正常·TUN关";
+                if (mode.IndexOf("TUN 开", StringComparison.Ordinal) >= 0) return "正常·TUN开";
+                return "正常";
+            }
+            if (mode.StartsWith("工位模式已取消") || mode.StartsWith("工位模式未完成")) return "工位模式待命";
+            if (mode.StartsWith("工位模式")) return "工位模式";
+            if (mode.StartsWith("配置加载失败")) return "配置错误";
+            if (mode.StartsWith("出错")) return "错误";
+            return mode;
+        }
+
+        private static string ShowSsid(string ssid)
+        {
+            return string.IsNullOrEmpty(ssid) ? "-" : ssid;
+        }
+
+        private static Icon MakeIcon(Color color, string letter)
+        {
+            using (Bitmap bmp = new Bitmap(32, 32))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.Clear(Color.Transparent);
+                    using (Brush b = new SolidBrush(color)) g.FillEllipse(b, 1, 1, 30, 30);
+                    using (Font f = new Font("Microsoft YaHei UI", 15, FontStyle.Bold, GraphicsUnit.Pixel))
+                    using (Brush tb = new SolidBrush(Color.White))
+                    {
+                        StringFormat sf = new StringFormat();
+                        sf.Alignment = StringAlignment.Center;
+                        sf.LineAlignment = StringAlignment.Center;
+                        g.DrawString(letter, f, tb, new RectangleF(0, 0, 32, 32), sf);
+                    }
+                }
+                IntPtr h = bmp.GetHicon();
+                Icon icon = (Icon)Icon.FromHandle(h).Clone();
+                try { DestroyIcon(h); } catch { }
+                return icon;
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool DestroyIcon(IntPtr handle);
+
+        private void ExitApp()
+        {
+            try { _orch.Stop(); } catch { }
+            try { _notify.Visible = false; _notify.Dispose(); } catch { }
+            ExitThread();
+        }
+    }
+}
