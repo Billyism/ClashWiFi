@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1360" viewBox="0 0 1120 1360">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/>
+    </marker>
+    <marker id="arrowOrange" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ea580c"/>
+    </marker>
+    <style>
+      text { font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #0f172a; }
+      .title { font-size: 24px; font-weight: 700; }
+      .box-title { font-size: 16px; font-weight: 700; }
+      .box-text { font-size: 13.5px; }
+      .small { font-size: 12.5px; fill: #475569; }
+      .branch-yes { font-size: 15px; font-weight: 700; fill: #15803d; }
+      .branch-no { font-size: 15px; font-weight: 700; fill: #c2410c; }
+      .box { stroke-width: 1.7; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1120" height="1360" fill="#ffffff"/>
+  <text x="560" y="38" text-anchor="middle" class="title">ClashWiFi 程序流程</text>
+
+  <!-- Trigger -->
+  <rect x="300" y="66" width="520" height="56" rx="28" fill="#ecfeff" stroke="#0891b2" class="box"/>
+  <text x="560" y="90" text-anchor="middle" class="box-title">触发检测</text>
+  <text x="560" y="111" text-anchor="middle" class="box-text">启动 / 定时轮询 / 断网或网络变化（约 2 秒防抖）/ 手动操作</text>
+  <path d="M560,122 V151" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Read state -->
+  <rect x="300" y="155" width="520" height="58" rx="12" fill="#f8fafc" stroke="#64748b" class="box"/>
+  <text x="560" y="179" text-anchor="middle" class="box-title">读取当前连接状态</text>
+  <text x="560" y="200" text-anchor="middle" class="box-text">通过 WLAN API 获取主 Wi-Fi 网卡与 USB Wi-Fi 网卡的当前 SSID</text>
+  <path d="M560,213 V242" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Targeted scan -->
+  <rect x="250" y="246" width="620" height="86" rx="12" fill="#eff6ff" stroke="#2563eb" class="box"/>
+  <text x="560" y="271" text-anchor="middle" class="box-title">定向检查配置目标（主热点 SSID / USB SSID）</text>
+  <text x="560" y="294" text-anchor="middle" class="box-text">已连接目标 SSID → 跳过扫描</text>
+  <text x="560" y="315" text-anchor="middle" class="box-text">未连接 → 只对对应网卡扫描配置的单个 SSID（找到或扫描完成即返回）</text>
+  <path d="M560,332 V353" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Connect -->
+  <rect x="250" y="357" width="620" height="82" rx="12" fill="#f8fafc" stroke="#64748b" class="box"/>
+  <text x="560" y="382" text-anchor="middle" class="box-title">自动连接并确认 SSID</text>
+  <text x="560" y="404" text-anchor="middle" class="box-text">扫描到目标且开启自动重连 → netsh wlan connect，等待 SSID 生效</text>
+  <text x="560" y="425" text-anchor="middle" class="box-text">USB 网卡每轮都确保连接配置目标；主热点扫描到则优先连接</text>
+  <path d="M560,439 V470" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Decision -->
+  <polygon points="560,474 820,548 560,622 300,548" fill="#fefce8" stroke="#ca8a04" stroke-width="1.8"/>
+  <text x="560" y="535" text-anchor="middle" class="box-title">主 Wi-Fi 当前 SSID</text>
+  <text x="560" y="558" text-anchor="middle" class="box-title">== 配置的主热点？</text>
+
+  <!-- Yes branch -->
+  <path d="M300,548 H215 V650" fill="none" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arrowGreen)"/>
+  <text x="250" y="536" text-anchor="middle" class="branch-yes">是</text>
+
+  <rect x="40" y="654" width="430" height="210" rx="14" fill="#f0fdf4" stroke="#16a34a" class="box"/>
+  <text x="255" y="685" text-anchor="middle" class="box-title">正常模式（三毛+喵喵 / TUN 关）</text>
+  <text x="65" y="714" class="box-text">1. 如 TUN 当前开启 → 先关闭 TUN</text>
+  <text x="65" y="739" class="box-text">2. 当前不是正常订阅 → PUT /configs?force=true</text>
+  <text x="86" y="760" class="box-text">热切到正常订阅（三毛+喵喵）</text>
+  <text x="65" y="786" class="box-text">3. 复查 TUN 为关闭状态</text>
+  <text x="65" y="812" class="box-text">4. 更新托盘与日志：正常模式 / TUN：off</text>
+  <text x="65" y="842" class="small">当前已是正常订阅时不重复重载配置</text>
+
+  <!-- No branch -->
+  <path d="M820,548 H900 V650" fill="none" stroke="#ea580c" stroke-width="2.4" marker-end="url(#arrowOrange)"/>
+  <text x="865" y="536" text-anchor="middle" class="branch-no">否</text>
+
+  <!-- Work gate -->
+  <rect x="610" y="654" width="460" height="126" rx="14" fill="#fff7ed" stroke="#ea580c" class="box"/>
+  <text x="840" y="682" text-anchor="middle" class="box-title">工位模式安全门槛</text>
+  <text x="630" y="705" class="box-text">① USB 网卡已连接配置的 USB SSID（如 WORK-WIFI）</text>
+  <text x="630" y="727" class="box-text">② USB 网卡有有效 IPv4 地址与网关</text>
+  <text x="630" y="749" class="box-text">③ Clash 控制器 API 可访问</text>
+  <text x="630" y="769" class="small">任一失败 → 尽力关闭 TUN、取消工位模式并记录状态</text>
+  <path d="M840,780 V801" fill="none" stroke="#ea580c" stroke-width="2.2" marker-end="url(#arrowOrange)"/>
+
+  <!-- Switch work subscription -->
+  <rect x="610" y="805" width="460" height="92" rx="12" fill="#fff7ed" stroke="#ea580c" class="box"/>
+  <text x="840" y="832" text-anchor="middle" class="box-title">热切工位订阅</text>
+  <text x="630" y="855" class="box-text">如 TUN 开着 → 先关 TUN，再 PUT /configs?force=true</text>
+  <text x="630" y="878" class="box-text">当前已是工位订阅则跳过重载，随后校验代理节点生效</text>
+  <path d="M840,897 V918" fill="none" stroke="#ea580c" stroke-width="2.2" marker-end="url(#arrowOrange)"/>
+
+  <!-- Recheck -->
+  <rect x="610" y="922" width="460" height="90" rx="12" fill="#fff7ed" stroke="#ea580c" class="box"/>
+  <text x="840" y="949" text-anchor="middle" class="box-title">开 TUN 前复查</text>
+  <text x="630" y="972" class="box-text">再次确认 USB 网卡仍连接目标 SSID（如 WORK-WIFI）</text>
+  <text x="630" y="995" class="box-text">可选：TCP 探测工位主机端口（仅记录日志提示）</text>
+  <path d="M840,1012 V1035" fill="none" stroke="#ea580c" stroke-width="2.2" marker-end="url(#arrowOrange)"/>
+
+  <!-- Enable TUN -->
+  <rect x="610" y="1039" width="460" height="92" rx="12" fill="#fff7ed" stroke="#ea580c" class="box"/>
+  <text x="840" y="1066" text-anchor="middle" class="box-title">开启 TUN 并发布状态</text>
+  <text x="630" y="1089" class="box-text">PATCH /configs → tun.enable = true（仅修改该字段）</text>
+  <text x="630" y="1112" class="box-text">更新托盘与日志：工位模式 / TUN：on</text>
+
+  <!-- Notes -->
+  <rect x="40" y="920" width="470" height="190" rx="12" fill="#f8fafc" stroke="#cbd5e1" class="box"/>
+  <text x="60" y="950" class="box-title">说明</text>
+  <text x="60" y="978" class="small">• 已连接目标时跳过扫描；未连接时只定向扫描配置的 SSID</text>
+  <text x="60" y="1002" class="small">• 扫描仅在扫描完成或发现目标时返回，减少等待时间</text>
+  <text x="60" y="1026" class="small">• 正常模式默认关闭 TUN；工位模式默认开启 TUN</text>
+  <text x="60" y="1050" class="small">• 不修改 Clash Verge 配置文件，不重启 Verge，不操作 GUI</text>
+  <text x="60" y="1074" class="small">• 所有状态变化写入单个日志文件，并刷新托盘提示</text>
+  <text x="60" y="1098" class="small">• 每次热切都会现场重读订阅与基础配置</text>
+
+  <!-- Converge to next check -->
+  <path d="M470,760 H540 V1180 H560 V1215" fill="none" stroke="#16a34a" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <path d="M840,1131 V1168 H760 V1215" fill="none" stroke="#ea580c" stroke-width="2" marker-end="url(#arrowOrange)"/>
+
+  <rect x="300" y="1219" width="520" height="60" rx="30" fill="#f1f5f9" stroke="#64748b" class="box"/>
+  <text x="560" y="1255" text-anchor="middle" class="box-title">等待下一次触发（轮询 / 网络变化 / 手动操作）</text>
+
+  <text x="560" y="1320" text-anchor="middle" class="small">手动切换：托盘菜单可强制切到 三毛+喵喵 或 工位模式；工位模式仍会校验 USB 安全门槛</text>
+</svg>

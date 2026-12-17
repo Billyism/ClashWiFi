@@ -6,6 +6,20 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 - 只调用 mihomo 外部控制器 API（`/configs`、`/proxies`）做配置热切换和 TUN 开关，不修改 Clash Verge 的配置文件，不重启 Verge，不点 GUI。
 - 通用化设计：无线网卡、Wi-Fi SSID、Clash Verge 配置目录、订阅、控制器地址与 secret 都可自动识别或在设置界面下拉选择，不写死某一台机器。
 
+## 流程图与网络拓扑
+
+程序从触发检测到正常/工位模式切换的完整流程如下：
+
+![ClashWiFi 程序流程](docs/flow.svg)
+
+本机、Clash Verge（mihomo）与两条 Wi-Fi 出口之间的网络拓扑和流量路径如下：
+
+![ClashWiFi 网络拓扑](docs/topology.svg)
+
+- **正常模式**：主 Wi-Fi 连接主热点（如 `手机热点`）时，切换正常订阅并关闭 TUN，流量走主 Wi-Fi 出口。
+- **工位模式**：主热点未连接时，确保 USB Wi-Fi 连接目标 SSID（如 `WORK-WIFI`）且 IPv4/网关有效，切换工位订阅并开启 TUN，流量经工位主机 SOCKS5 出口转发。
+- **安全门槛**：USB 未连接目标 SSID、无有效 IPv4/网关、API 不可用或热切校验失败时，不会开启 TUN。
+
 ## 功能概览
 
 - 两种工作模式：
@@ -169,4 +183,6 @@ Get-Content "$env:LOCALAPPDATA\ClashWifi\dryrun-report.txt" -Encoding UTF8
 - `src/MiniJson.cs`：极简 JSON 解析/序列化
 - `src/Diagnostics.cs`：只读 dry-run 报告
 - `installer/ClashWifi.iss`：Inno Setup 安装包脚本
+- `docs/flow.svg`：程序流程图
+- `docs/topology.svg`：网络拓扑与流量路径图
 - `tests/RunTests.cs`：逻辑与只读测试
