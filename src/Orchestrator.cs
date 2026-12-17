@@ -15,9 +15,11 @@ namespace ClashWifi
 
     /// <summary>
     /// Decision engine + worker thread.
-    /// Poll every PollIntervalSeconds (600s) and immediately at startup:
-    ///  - WLAN connected to "手机热点"  -> NORMAL: TUN off, 三毛+喵喵 payload
-    ///  - otherwise                      -> ZERO:   ensure USB "404" (gate!) -> Zero payload -> TUN on
+    /// Poll every PollIntervalSeconds and immediately at startup; every poll actively scans nearby Wi-Fi:
+    ///  - WLAN connected to the configured hotspot SSID -> NORMAL: TUN off, 三毛+喵喵 payload
+    ///    (if not connected but scanned as visible, connect to it first)
+    ///  - otherwise                                      -> ZERO: ensure USB connected to configured USB SSID (gate!) -> Zero payload -> TUN on
+    /// USB Wi-Fi is also kept connected to the configured USB SSID on every poll, in both modes.
     /// Manual recheck / force actions are queued from the tray menu.
     /// </summary>
     public sealed class Orchestrator
@@ -141,30 +143,78 @@ namespace ClashWifi
         private void Poll()
         {
             _log.Info("===== 定时周期检测（间隔 " + _cfg.PollIntervalSeconds + " 秒）=====");
+
+            List<string> scanned = new List<string>();
+            try
+            {
+                _log.Info("正在扫描附近 Wi-Fi（主热点与 USB 目标）...");
+                scanned = _wifi.ScanNearbySsids();
+            }
+            catch (Exception ex)
+            {
+                _log.Warn("扫描附近 Wi-Fi 失败: " + ex.Message);
+            }
+            bool hotspotVisible = scanned.Contains(_cfg.HotspotSsid);
+            bool usbVisible = scanned.Contains(_cfg.UsbSsid);
+            _log.Info(string.Format("扫描完成: 共找到 {0} 个 WiFi，热点 \"{1}\"={2}，USB \"{3}\"={4}",
+                scanned.Count,
+                _cfg.HotspotSsid, hotspotVisible ? "可见" : "未发现",
+                _cfg.UsbSsid, usbVisible ? "可见" : "未发现"));
+
             Dictionary<string, string> ssids = SafeSsids();
             string wlan = GetSsid(ssids, _cfg.HotspotAdapter);
             string usb = GetSsid(ssids, _cfg.UsbAdapter);
             _log.Info(string.Format("当前连接: {0}={1}, {2}={3}",
                 _cfg.HotspotAdapter, Show(wlan), _cfg.UsbAdapter, Show(usb)));
 
-            bool hotspotConnected = string.Equals(wlan, _cfg.HotspotSsid, StringComparison.Ordinal);
-            if (!hotspotConnected && _cfg.AutoConnectHotspot)
+            // Every poll: keep the USB WiFi on the configured USB SSID, in both normal and workstation modes.
+            if (!string.Equals(usb, _cfg.UsbSsid, StringComparison.Ordinal))
             {
-                // Hotspot may simply be out of range; try once (fails fast via netsh) before choosing Zero.
-                _log.Info("主 WiFi 未连接热点 \"" + _cfg.HotspotSsid + "\"，尝试重连...");
-                string msg;
-                bool ok = _wifi.Connect(_cfg.HotspotAdapter, _cfg.HotspotSsid, _cfg.HotspotSsid, _cfg.ConnectTimeoutMs, out msg);
-                _log.Info("重连主 WiFi: " + (ok ? "成功" : "失败") + " | " + msg);
-                if (ok)
+                if (_cfg.AutoConnectUsb)
                 {
+                    _log.Info(string.Format("USB WiFi 未连接 \"{0}\"（当前: {1}，扫描{2}），尝试连接...",
+                        _cfg.UsbSsid, Show(usb), usbVisible ? "可见" : "未发现"));
+                    string usbMsg;
+                    bool usbOk = _wifi.Connect(_cfg.UsbAdapter, _cfg.UsbSsid, _cfg.UsbSsid, _cfg.ConnectTimeoutMs, out usbMsg);
+                    _log.Info("连接 USB WiFi: " + (usbOk ? "成功" : "失败") + " | " + usbMsg);
                     ssids = SafeSsids();
-                    wlan = GetSsid(ssids, _cfg.HotspotAdapter);
-                    hotspotConnected = string.Equals(wlan, _cfg.HotspotSsid, StringComparison.Ordinal);
+                    usb = GetSsid(ssids, _cfg.UsbAdapter);
+                    _log.Info(string.Format("USB WiFi 连接后: {0}={1}", _cfg.UsbAdapter, Show(usb)));
+                }
+                else
+                {
+                    _log.Info("USB WiFi 未连接目标且 autoConnectUsb=false，不尝试重连");
                 }
             }
-            else if (!hotspotConnected && !_cfg.AutoConnectHotspot)
+            else
             {
-                _log.Info("主 WiFi 未连接热点，且配置 wifi.autoConnectHotspot=false，不尝试重连");
+                _log.Info(string.Format("USB WiFi 已连接配置目标 \"{0}\"", _cfg.UsbSsid));
+            }
+
+            bool hotspotConnected = string.Equals(wlan, _cfg.HotspotSsid, StringComparison.Ordinal);
+            if (!hotspotConnected)
+            {
+                if (hotspotVisible && _cfg.AutoConnectHotspot)
+                {
+                    _log.Info(string.Format("扫描到主热点 \"{0}\"，尝试连接...", _cfg.HotspotSsid));
+                    string msg;
+                    bool ok = _wifi.Connect(_cfg.HotspotAdapter, _cfg.HotspotSsid, _cfg.HotspotSsid, _cfg.ConnectTimeoutMs, out msg);
+                    _log.Info("连接主 WiFi: " + (ok ? "成功" : "失败") + " | " + msg);
+                    if (ok)
+                    {
+                        ssids = SafeSsids();
+                        wlan = GetSsid(ssids, _cfg.HotspotAdapter);
+                        hotspotConnected = string.Equals(wlan, _cfg.HotspotSsid, StringComparison.Ordinal);
+                    }
+                }
+                else if (!hotspotVisible)
+                {
+                    _log.Info(string.Format("扫描未发现主热点 \"{0}\"，跳过连接", _cfg.HotspotSsid));
+                }
+                else
+                {
+                    _log.Info("扫描到主热点，但配置 autoConnectHotspot=false，不尝试重连");
+                }
             }
 
             if (hotspotConnected)

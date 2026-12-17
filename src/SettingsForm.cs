@@ -65,7 +65,7 @@ namespace ClashWifi
             TableLayoutPanel tWifi = NewTable(8);
             int r = 0;
             _scanButton = AddButton(tWifi, r++, "刷新网卡 / 扫描附近 Wi-Fi", delegate { RefreshAdapters(); StartScan(true); });
-            _poll = AddCombo(tWifi, r++, "轮询间隔", true, "自动检测的间隔；可直接选择 30秒 / 1分钟 / 3分钟 / 5分钟 / 10分钟，也可手动输入秒数或带“秒/分钟”的数值（范围 10–86400 秒）；启动时也会立即检测一次");
+            _poll = AddCombo(tWifi, r++, "轮询间隔", true, "自动检测的间隔；可直接选择 30秒 / 1分钟 / 3分钟 / 5分钟 / 10分钟，也可手动输入秒数或带“秒/分钟”的数值（范围 10–86400 秒）；每轮检测都会扫描附近 Wi-Fi 并保持主热点 / USB 目标连接");
             _poll.Items.AddRange(new object[] { "30秒", "1分钟", "3分钟", "5分钟", "10分钟" });
             _poll.Text = FormatPollInterval(cfg.PollIntervalSeconds);
             _hotspotAdapter = AddCombo(tWifi, r++, "主 Wi-Fi 网卡", false, "从本机无线网卡中选择");
