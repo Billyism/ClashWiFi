@@ -10,6 +10,7 @@ namespace ClashWifi
         public string WlanSsid = "-";
         public string UsbSsid = "-";
         public bool IsZero;
+        public bool TunEnabled;
         public DateTime Timestamp;
     }
 
@@ -440,6 +441,8 @@ namespace ClashWifi
                 snap.UsbSsid = _wifi.GetSsid(_cfg.UsbAdapter, out d2);
             }
             catch { }
+            try { snap.TunEnabled = _clash.GetTunEnabled(); }
+            catch { snap.TunEnabled = false; }
             Action<StatusSnapshot> cb = OnStatus;
             if (cb != null)
             {

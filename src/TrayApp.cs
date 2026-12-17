@@ -155,10 +155,24 @@ namespace ClashWifi
                 _timeItem.Text = "更新时间：" + s.Timestamp.ToString("yyyy-MM-dd HH:mm:ss");
 
                 string nl = Environment.NewLine;
-                string tooltip = "ClashWiFi" + nl
-                    + ClipText(ShortMode(s.Mode), 10) + nl
-                    + "WLAN:" + ClipText(ShowSsid(s.WlanSsid), 15) + nl
-                    + "USB:" + ClipText(ShowSsid(s.UsbSsid), 15);
+                string title = "ClashWiFi " + AppInfo.Version;
+                string modeLine = ClipText(ShortMode(s.Mode), 8);
+                string tunLine = "TUN:" + (s.TunEnabled ? "on" : "off");
+                int fixedLength = title.Length + modeLine.Length + tunLine.Length + "WLAN:".Length + "USB:".Length + 4 * nl.Length;
+                int ssidBudget = 63 - fixedLength;
+                if (ssidBudget < 8) ssidBudget = 8;
+                string wlanFull = ShowSsid(s.WlanSsid);
+                string usbFull = ShowSsid(s.UsbSsid);
+                int usbReserve = Math.Min(usbFull.Length, ssidBudget / 2);
+                string wlanText = ClipText(wlanFull, Math.Max(1, Math.Min(wlanFull.Length, ssidBudget - usbReserve)));
+                if (wlanText.Length > ssidBudget) wlanText = ClipText(wlanFull, ssidBudget);
+                int usbRemain = Math.Max(1, ssidBudget - wlanText.Length);
+                string usbText = ClipText(usbFull, Math.Max(1, Math.Min(usbFull.Length, usbRemain)));
+                string tooltip = title + nl
+                    + modeLine + nl
+                    + tunLine + nl
+                    + "WLAN:" + wlanText + nl
+                    + "USB:" + usbText;
                 if (tooltip.Length > 63) tooltip = tooltip.Substring(0, 63);
                 _notify.Text = tooltip;
                 _notify.Icon = s.IsZero ? _iconZero : _iconNormal;
@@ -180,15 +194,8 @@ namespace ClashWifi
         private static string ShortMode(string mode)
         {
             if (mode == null) return "?";
-            if (mode.StartsWith("工位模式 + TUN")) return "工位模式+TUN";
-            if (mode.StartsWith("正常"))
-            {
-                if (mode.IndexOf("TUN 关", StringComparison.Ordinal) >= 0) return "正常·TUN关";
-                if (mode.IndexOf("TUN 开", StringComparison.Ordinal) >= 0) return "正常·TUN开";
-                return "正常";
-            }
-            if (mode.StartsWith("工位模式已取消") || mode.StartsWith("工位模式未完成")) return "工位模式待命";
             if (mode.StartsWith("工位模式")) return "工位模式";
+            if (mode.StartsWith("正常")) return "正常模式";
             if (mode.StartsWith("配置加载失败")) return "配置错误";
             if (mode.StartsWith("出错")) return "错误";
             return mode;
