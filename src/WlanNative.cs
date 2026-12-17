@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -49,6 +50,27 @@ namespace ClashWifi
 
         [DllImport("wlanapi.dll")]
         private static extern int WlanScan(IntPtr handle, ref Guid interfaceGuid, IntPtr ssid, IntPtr ieData, IntPtr reserved);
+
+        private delegate void WlanNotificationCallback(ref WlanNotificationData data, IntPtr context);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WlanNotificationData
+        {
+            public uint NotificationSource;
+            public uint NotificationCode;
+            public Guid InterfaceGuid;
+            public uint DataSize;
+            public IntPtr Data;
+        }
+
+        [DllImport("wlanapi.dll")]
+        private static extern int WlanRegisterNotification(IntPtr clientHandle, uint notifSource, bool ignoreDuplicate,
+            WlanNotificationCallback callback, IntPtr callbackContext, IntPtr reserved, out uint prevNotifSource);
+
+        private const uint WlanNotificationSourceAcm = 0x00000008;
+        // WLAN_NOTIFICATION_ACM values as returned by wlanapi (scan_complete=7, scan_fail=8).
+        private const uint WlanNotificationAcmScanComplete = 7;
+        private const uint WlanNotificationAcmScanFail = 8;
 
         [DllImport("wlanapi.dll")]
         private static extern void WlanFreeMemory(IntPtr data);
@@ -223,6 +245,152 @@ namespace ClashWifi
                 WlanCloseHandle(handle, IntPtr.Zero);
             }
             return result;
+        }
+
+        /// <summary>
+        /// Targeted scan on one adapter for one configured SSID. Requests a scan for that SSID only
+        /// (when supported by the driver), returns true as soon as the target appears, and stops waiting
+        /// when Windows reports scan complete/fail or the timeout is reached.
+        /// </summary>
+        public static bool ScanForSsid(string adapterAlias, string targetSsid, int timeoutMs, out int elapsedMs, out string error)
+        {
+            elapsedMs = 0;
+            error = null;
+            if (string.IsNullOrEmpty(targetSsid)) { error = "target SSID is empty"; return false; }
+            Stopwatch sw = Stopwatch.StartNew();
+            IntPtr handle, list = IntPtr.Zero;
+            IntPtr ssidPtr = IntPtr.Zero;
+            uint negotiated;
+            bool registered = false;
+            ManualResetEvent scanDone = new ManualResetEvent(false);
+            WlanNotificationCallback cb = null;
+            Guid targetGuid = Guid.Empty;
+            try
+            {
+                Check(WlanOpenHandle(2, IntPtr.Zero, out negotiated, out handle));
+                try
+                {
+                    Check(WlanEnumInterfaces(handle, IntPtr.Zero, out list));
+                    int count = Marshal.ReadInt32(list);
+                    int stride = Marshal.SizeOf(typeof(InterfaceInfo));
+                    bool foundAdapter = false;
+                    for (int i = 0; i < count; i++)
+                    {
+                        InterfaceInfo info = (InterfaceInfo)Marshal.PtrToStructure(
+                            IntPtr.Add(list, 8 + i * stride), typeof(InterfaceInfo));
+                        if (string.Equals(ResolveAlias(info.Description), adapterAlias, StringComparison.OrdinalIgnoreCase))
+                        {
+                            targetGuid = info.Id;
+                            foundAdapter = true;
+                            break;
+                        }
+                    }
+                    if (!foundAdapter) { error = "wireless adapter not found: " + adapterAlias; return false; }
+
+                    cb = delegate(ref WlanNotificationData data, IntPtr context)
+                    {
+                        if (data.NotificationSource == WlanNotificationSourceAcm &&
+                            (data.NotificationCode == WlanNotificationAcmScanComplete || data.NotificationCode == WlanNotificationAcmScanFail) &&
+                            (data.InterfaceGuid == Guid.Empty || data.InterfaceGuid == targetGuid))
+                        {
+                            try { scanDone.Set(); } catch { }
+                        }
+                    };
+                    uint prev;
+                    try
+                    {
+                        if (WlanRegisterNotification(handle, WlanNotificationSourceAcm, true, cb, IntPtr.Zero, IntPtr.Zero, out prev) == 0)
+                            registered = true;
+                    }
+                    catch { }
+
+                    byte[] bytes = Encoding.UTF8.GetBytes(targetSsid);
+                    if (bytes.Length > 32) { error = "target SSID longer than 32 bytes"; return false; }
+                    ssidPtr = Marshal.AllocHGlobal(36);
+                    byte[] zeros = new byte[32];
+                    Marshal.Copy(zeros, 0, IntPtr.Add(ssidPtr, 4), 32);
+                    Marshal.WriteInt32(ssidPtr, 0, bytes.Length);
+                    Marshal.Copy(bytes, 0, IntPtr.Add(ssidPtr, 4), bytes.Length);
+
+                    int rc = WlanScan(handle, ref targetGuid, ssidPtr, IntPtr.Zero, IntPtr.Zero);
+                    if (rc != 0 && rc != 5 && rc != 32) // 5 = ERROR_ACCESS_DENIED, 32 = ERROR_SHARING_VIOLATION (scan already in progress)
+                    {
+                        error = "WlanScan failed: " + new Win32Exception(rc).Message;
+                        return false;
+                    }
+
+                    while (true)
+                    {
+                        if (InterfaceHasSsid(handle, ref targetGuid, targetSsid))
+                        {
+                            elapsedMs = (int)sw.ElapsedMilliseconds;
+                            return true;
+                        }
+                        long remain = timeoutMs - sw.ElapsedMilliseconds;
+                        if (remain <= 0) break;
+                        int wait = (int)Math.Min(150, remain);
+                        if (scanDone.WaitOne(wait))
+                        {
+                            // One final check after scan complete notification.
+                            if (InterfaceHasSsid(handle, ref targetGuid, targetSsid))
+                            {
+                                elapsedMs = (int)sw.ElapsedMilliseconds;
+                                return true;
+                            }
+                            break;
+                        }
+                    }
+                    elapsedMs = (int)sw.ElapsedMilliseconds;
+                    return false;
+                }
+                finally
+                {
+                    if (registered)
+                    {
+                        try { uint prev2; WlanRegisterNotification(handle, 0, true, null, IntPtr.Zero, IntPtr.Zero, out prev2); }
+                        catch { }
+                    }
+                    if (ssidPtr != IntPtr.Zero) Marshal.FreeHGlobal(ssidPtr);
+                    if (list != IntPtr.Zero) WlanFreeMemory(list);
+                    try { WlanCloseHandle(handle, IntPtr.Zero); } catch { }
+                    try { GC.KeepAlive(cb); } catch { }
+                    try { scanDone.Close(); } catch { }
+                }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                elapsedMs = (int)sw.ElapsedMilliseconds;
+                return false;
+            }
+        }
+
+        private static bool InterfaceHasSsid(IntPtr handle, ref Guid interfaceGuid, string targetSsid)
+        {
+            IntPtr networks = IntPtr.Zero;
+            try
+            {
+                if (WlanGetAvailableNetworkList(handle, ref interfaceGuid, 0, IntPtr.Zero, out networks) != 0) return false;
+                int netCount = Marshal.ReadInt32(networks);
+                const int ssidLengthOffset = 512;
+                const int ssidBytesOffset = 516;
+                const int netStride = 628;
+                for (int j = 0; j < netCount; j++)
+                {
+                    IntPtr net = IntPtr.Add(networks, 8 + j * netStride);
+                    int len = Marshal.ReadInt32(net, ssidLengthOffset);
+                    if (len <= 0 || len > 32) continue;
+                    byte[] bytes = new byte[len];
+                    Marshal.Copy(IntPtr.Add(net, ssidBytesOffset), bytes, 0, len);
+                    string ssid = DecodeSsid(bytes);
+                    if (string.Equals(ssid, targetSsid, StringComparison.Ordinal)) return true;
+                }
+                return false;
+            }
+            finally
+            {
+                if (networks != IntPtr.Zero) WlanFreeMemory(networks);
+            }
         }
 
         private static string DecodeSsid(byte[] bytes)

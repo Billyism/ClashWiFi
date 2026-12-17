@@ -113,6 +113,12 @@ namespace ClashWifi
             return result;
         }
 
+        /// <summary>Targeted scan on one adapter for one configured SSID (fast, stops as soon as found/complete).</summary>
+        public bool ScanForSsid(string adapterAlias, string targetSsid, int timeoutMs, out int elapsedMs, out string error)
+        {
+            return WlanNative.ScanForSsid(adapterAlias, targetSsid, timeoutMs, out elapsedMs, out error);
+        }
+
         private static void AddUnique(List<string> list, string value)
         {
             if (!string.IsNullOrEmpty(value) && !list.Contains(value)) list.Add(value);

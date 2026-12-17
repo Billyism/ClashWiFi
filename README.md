@@ -12,7 +12,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
   - **正常模式**：主 Wi-Fi 连上指定热点时，切到正常订阅（三毛+喵喵），并**关闭 TUN**。
   - **工位模式**：主 Wi-Fi 未连热点时，先确保 USB Wi-Fi 连上指定 SSID（如 `WORK-WIFI`）且有有效 IPv4/网关，再切到工位订阅，最后**开启 TUN**。
 - 轮询间隔默认 10 分钟，可在设置中选择 30 秒 / 1 分钟 / 3 分钟 / 5 分钟 / 10 分钟或自行输入；启动时立即检测一次；状态已经一致时不重复写 API。
-- **每轮轮询都会主动扫描附近 Wi-Fi**：主 Wi-Fi 未连目标热点且扫描发现热点（如 `手机热点`）时先自动连接，再按结果切换；同时每轮都会确保 USB Wi-Fi 连在配置的目标 SSID（如 `WORK-WIFI`）上，两个模式下都保持。
+- **每轮轮询只做定向检查**：网卡已连接配置目标 SSID 时跳过扫描；未连接时才只对该网卡定向扫描配置的 SSID（找到或扫描完成就立即返回）。扫描到主热点（如 `手机热点`）时先自动连接，再按结果切换；同时每轮都确保 USB Wi-Fi 连在配置的目标 SSID（如 `WORK-WIFI`）上，两个模式下都保持。
 - **断网/网络变化即时触发**：监听 Windows 网络可用性与地址变化事件，Wi-Fi 断开、重连或切换后约 2 秒自动立即检测一次，不必等 10 分钟轮询。
 - 托盘图标颜色区分模式；悬浮提示显示模式、TUN 状态、WLAN 与 USB 当前 SSID。
 - 原生设置窗口：Wi-Fi 扫描、网卡下拉、订阅按 Clash Verge 名称下拉、自动读取 API 地址/密钥。
@@ -129,7 +129,7 @@ powershell -ExecutionPolicy Bypass -File D:\code\clashwifi\build_installer.ps1
 产物：
 - `dist\ClashWifi.exe`：托盘程序
 - `tests\ClashWifi.Test.exe`：只读自测程序
-- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.3）
+- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.4）
 
 ## 测试与诊断（只读，不会切换模式）
 
