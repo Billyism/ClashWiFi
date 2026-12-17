@@ -1,7 +1,7 @@
 ; ClashWiFi Inno Setup script (per-user install, no admin required)
 #define MyAppName "ClashWiFi"
-#define MyAppVersion "1.0.0"
-#define MyAppPublisher "ClashWiFi"
+#define MyAppVersion "1.0.1"
+#define MyAppPublisher "Any"
 #define MyAppExeName "ClashWifi.exe"
 
 [Setup]
@@ -23,6 +23,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName={#MyAppName}
 SetupLogging=yes
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoDescription={#MyAppName} Setup
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"

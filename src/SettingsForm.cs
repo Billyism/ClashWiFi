@@ -41,7 +41,7 @@ namespace ClashWifi
         private TextBox _routeDest, _routeMask;
 
         // Behavior & logging tab
-        private CheckBox _tunNormal, _tunZero, _balloon;
+        private CheckBox _tunNormal, _tunZero, _balloon, _autoStart;
         private NumericUpDown _connectSec, _httpSec, _logMb;
 
         public SettingsForm(AppConfig cfg, Action onSaved)
@@ -101,11 +101,12 @@ namespace ClashWifi
             tabs.TabPages.Add(tabZero);
 
             // ---------------- Tab 4: behavior / timeouts / logging
-            TableLayoutPanel tBehavior = NewTable(6);
+            TableLayoutPanel tBehavior = NewTable(7);
             r = 0;
             _tunNormal = AddCheck(tBehavior, r++, "正常模式开启 TUN", cfg.TunOnNormal, "默认关闭；正常模式走主 Wi-Fi 热点");
             _tunZero = AddCheck(tBehavior, r++, "工位模式开启 TUN", cfg.TunOnZero, "默认开启；工位模式通过 TUN 经 USB Wi-Fi 走工位主机");
             _balloon = AddCheck(tBehavior, r++, "模式变化时弹出气泡通知", cfg.NotifyBalloon, null);
+            _autoStart = AddCheck(tBehavior, r++, "开机自动启动", AutoStart.IsEnabled(), "登录 Windows 后自动启动 ClashWiFi 托盘");
             _connectSec = AddNum(tBehavior, r++, "Wi-Fi 连接超时（秒）", MillisToSeconds(cfg.ConnectTimeoutMs), 1, 120, "netsh wlan connect 后等待 SSID 生效的最长时间");
             _httpSec = AddNum(tBehavior, r++, "API 请求超时（秒）", MillisToSeconds(cfg.HttpTimeoutMs), 1, 120, "访问 mihomo 外部控制器的最长时间");
             decimal mb = Math.Round((decimal)cfg.LogMaxBytes / (1024m * 1024m), 1);
@@ -131,8 +132,8 @@ namespace ClashWifi
             cancel.Width = 90;
             cancel.Height = 30;
             cancel.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
-            bottom.Controls.Add(save);
             bottom.Controls.Add(cancel);
+            bottom.Controls.Add(save);
 
             TableLayoutPanel root = new TableLayoutPanel();
             root.Dock = DockStyle.Fill;
@@ -525,6 +526,15 @@ namespace ClashWifi
             {
                 MessageBox.Show("写入配置文件失败：\n" + ex.Message, "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
+            }
+
+            try
+            {
+                AutoStart.SetEnabled(_autoStart.Checked, Application.ExecutablePath);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("更新开机自启设置失败：\n" + ex.Message, "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
 
             if (_onSaved != null) _onSaved();

@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Net.NetworkInformation;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace ClashWifi
@@ -20,11 +22,13 @@ namespace ClashWifi
         private readonly ToolStripMenuItem _statusItem = new ToolStripMenuItem("状态：启动中…");
         private readonly ToolStripMenuItem _wifiItem = new ToolStripMenuItem("WLAN=-  USB=-");
         private readonly ToolStripMenuItem _timeItem = new ToolStripMenuItem("更新时间：-");
+        private readonly ToolStripMenuItem _startupItem = new ToolStripMenuItem("开机自动启动");
         private readonly Icon _iconNormal;
         private readonly Icon _iconZero;
 
         private string _lastModeKey;
         private bool _hasStatus;
+        private readonly System.Threading.Timer _netTimer;
 
         public TrayApp(AppConfig cfg, Logger log, Orchestrator orch)
         {
@@ -44,8 +48,23 @@ namespace ClashWifi
             recheck.Click += delegate { _orch.RequestRecheck(); };
             ToolStripMenuItem reloadConfig = new ToolStripMenuItem("重新加载配置并检测");
             reloadConfig.Click += delegate { _orch.RequestReloadConfig(); };
-            ToolStripMenuItem settings = new ToolStripMenuItem("设置…");
+            ToolStripMenuItem settings = new ToolStripMenuItem("设置");
             settings.Click += delegate { ShowSettings(); };
+            _startupItem.Checked = AutoStart.IsEnabled();
+            _startupItem.Click += delegate
+            {
+                bool want = !_startupItem.Checked;
+                try
+                {
+                    AutoStart.SetEnabled(want, Application.ExecutablePath);
+                    _startupItem.Checked = AutoStart.IsEnabled();
+                }
+                catch (Exception ex)
+                {
+                    _log.Error("更新开机自启失败", ex);
+                    MessageBox.Show("更新开机自启设置失败：\n" + ex.Message, "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            };
             ToolStripMenuItem openConfig = new ToolStripMenuItem("打开配置文件");
             openConfig.Click += delegate
             {
@@ -54,7 +73,7 @@ namespace ClashWifi
             };
             ToolStripMenuItem manualNormal = new ToolStripMenuItem("手动切到 三毛+喵喵");
             manualNormal.Click += delegate { _orch.RequestManualNormal(); };
-            ToolStripMenuItem manualZero = new ToolStripMenuItem("手动切到工位模式（校验 USB 后切换 TUN）");
+            ToolStripMenuItem manualZero = new ToolStripMenuItem("手动切到工位模式");
             manualZero.Click += delegate { _orch.RequestManualZero(); };
             ToolStripMenuItem openLog = new ToolStripMenuItem("打开日志文件");
             openLog.Click += delegate
@@ -79,13 +98,23 @@ namespace ClashWifi
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(recheck);
             _menu.Items.Add(reloadConfig);
-            _menu.Items.Add(settings);
-            _menu.Items.Add(openConfig);
             _menu.Items.Add(manualNormal);
             _menu.Items.Add(manualZero);
+            _menu.Items.Add(_startupItem);
+            _menu.Items.Add(openConfig);
+            _menu.Items.Add(settings);
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(openLog);
             _menu.Items.Add(exit);
+            _menu.Opening += delegate { _startupItem.Checked = AutoStart.IsEnabled(); };
+
+            // React immediately when Wi-Fi disconnects / network address changes (debounced 2 s).
+            _netTimer = new System.Threading.Timer(delegate
+            {
+                try { _orch.RequestRecheck(); } catch { }
+            }, null, Timeout.Infinite, Timeout.Infinite);
+            NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+            NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
 
             _notify.Icon = _iconNormal;
             _notify.Text = "ClashWiFi";
@@ -194,8 +223,30 @@ namespace ClashWifi
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool DestroyIcon(IntPtr handle);
 
+        private void OnNetworkAvailabilityChanged(object sender, NetworkAvailabilityEventArgs e)
+        {
+            _log.Info(e.IsAvailable
+                ? "检测到网络已恢复，2 秒后立即重新检测"
+                : "检测到网络断开，2 秒后立即重新检测");
+            ScheduleNetworkRecheck();
+        }
+
+        private void OnNetworkAddressChanged(object sender, EventArgs e)
+        {
+            _log.Info("检测到 Wi-Fi/网络地址变化，2 秒后立即重新检测");
+            ScheduleNetworkRecheck();
+        }
+
+        private void ScheduleNetworkRecheck()
+        {
+            try { _netTimer.Change(2000, Timeout.Infinite); } catch { }
+        }
+
         private void ExitApp()
         {
+            try { NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged; } catch { }
+            try { NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged; } catch { }
+            try { _netTimer.Dispose(); } catch { }
             try { _orch.Stop(); } catch { }
             try { _notify.Visible = false; _notify.Dispose(); } catch { }
             ExitThread();
