@@ -1,6 +1,6 @@
 ; ClashWiFi Inno Setup script (per-user install, no admin required)
 #define MyAppName "ClashWiFi"
-#define MyAppVersion "1.0.6"
+#define MyAppVersion "1.0.7"
 #define MyAppPublisher "Any"
 #define MyAppExeName "ClashWifi.exe"
 

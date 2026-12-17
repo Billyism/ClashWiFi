@@ -157,8 +157,8 @@ namespace ClashWifi
                 string nl = Environment.NewLine;
                 string title = "ClashWiFi " + AppInfo.Version;
                 string modeLine = ClipText(ShortMode(s.Mode), 8);
-                string tunLine = "TUN:" + (s.TunEnabled ? "on" : "off");
-                int fixedLength = title.Length + modeLine.Length + tunLine.Length + "WLAN:".Length + "USB:".Length + 4 * nl.Length;
+                string tunLine = "TUN：" + (s.TunEnabled ? "on" : "off");
+                int fixedLength = title.Length + modeLine.Length + tunLine.Length + "WLAN：".Length + "USB：".Length + 4 * nl.Length;
                 int ssidBudget = 63 - fixedLength;
                 if (ssidBudget < 8) ssidBudget = 8;
                 string wlanFull = ShowSsid(s.WlanSsid);
@@ -171,8 +171,8 @@ namespace ClashWifi
                 string tooltip = title + nl
                     + modeLine + nl
                     + tunLine + nl
-                    + "WLAN:" + wlanText + nl
-                    + "USB:" + usbText;
+                    + "WLAN：" + wlanText + nl
+                    + "USB：" + usbText;
                 if (tooltip.Length > 63) tooltip = tooltip.Substring(0, 63);
                 _notify.Text = tooltip;
                 _notify.Icon = s.IsZero ? _iconZero : _iconNormal;

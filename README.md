@@ -69,7 +69,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 - 打开日志文件
 - 退出
 
-双击托盘图标 = 立即重新检测。托盘悬浮提示按行显示：`ClashWiFi 版本号` / `正常模式`或`工位模式` / `TUN:on`或`TUN:off` / `WLAN:...` / `USB:...`。Wi-Fi 断开或网络变化时会在约 2 秒后自动重新检测，主热点掉线会立即触发工位模式切换流程。
+双击托盘图标 = 立即重新检测。托盘悬浮提示按行显示：`ClashWiFi 版本号` / `正常模式`或`工位模式` / `TUN：on`或`TUN：off` / `WLAN：...` / `USB：...`。Wi-Fi 断开或网络变化时会在约 2 秒后自动重新检测，主热点掉线会立即触发工位模式切换流程。
 
 ## 设置界面说明
 
@@ -129,7 +129,7 @@ powershell -ExecutionPolicy Bypass -File D:\code\clashwifi\build_installer.ps1
 产物：
 - `dist\ClashWifi.exe`：托盘程序
 - `tests\ClashWifi.Test.exe`：只读自测程序
-- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.6）
+- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.7）
 
 ## 测试与诊断（只读，不会切换模式）
 
