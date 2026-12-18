@@ -25,7 +25,8 @@ namespace ClashWifi
         private readonly ToolStripMenuItem _timeItem = new ToolStripMenuItem("更新时间：-");
         private readonly ToolStripMenuItem _startupItem = new ToolStripMenuItem("开机自动启动");
         private readonly Icon _iconNormal;
-        private readonly Icon _iconZero;
+        private Icon _iconZero;
+        private bool _lastIsZero;
 
         private string _lastModeKey;
         private bool _hasStatus;
@@ -39,7 +40,7 @@ namespace ClashWifi
             IntPtr forceHandle = _marshal.Handle; // create handle on the UI thread for BeginInvoke marshaling
 
             _iconNormal = LoadIconResource("ClashWifi.tray_normal.ico", Color.FromArgb(46, 160, 67), "C");
-            _iconZero = LoadIconResource("ClashWifi.tray_work.ico", Color.FromArgb(230, 126, 34), "工");
+            _iconZero = CreateWorkIcon(_cfg.WorkTrayColor);
 
             _statusItem.Enabled = false;
             _wifiItem.Enabled = false;
@@ -137,6 +138,7 @@ namespace ClashWifi
             {
                 using (SettingsForm f = new SettingsForm(_cfg, delegate { _orch.RequestReloadConfig(); }))
                 {
+                    f.TrayColorSaved += delegate(string colorText) { RefreshWorkIcon(colorText); };
                     f.ShowDialog();
                 }
             }
@@ -177,6 +179,7 @@ namespace ClashWifi
                 if (tooltip.Length > 63) tooltip = tooltip.Substring(0, 63);
                 _notify.Text = tooltip;
                 _notify.Icon = s.IsZero ? _iconZero : _iconNormal;
+                _lastIsZero = s.IsZero;
 
                 string key = s.IsZero + "|" + s.Mode;
                 if (_hasStatus && key != _lastModeKey && _cfg.NotifyBalloon)
@@ -212,6 +215,41 @@ namespace ClashWifi
             if (string.IsNullOrEmpty(text) || text.Length <= maxLength) return text ?? "";
             if (maxLength <= 1) return text.Substring(0, maxLength);
             return text.Substring(0, maxLength - 1) + "…";
+        }
+
+        private Icon CreateWorkIcon(string colorText)
+        {
+            Color selected;
+            string normalized;
+            if (TrayIconRenderer.TryParseHexColor(colorText, out selected, out normalized))
+            {
+                try
+                {
+                    return TrayIconRenderer.CreateWorkIcon(TrayIconRenderer.BuildWorkPalette(selected));
+                }
+                catch { }
+            }
+            return LoadIconResource("ClashWifi.tray_work.ico", Color.FromArgb(230, 126, 34), "工");
+        }
+
+        private void RefreshWorkIcon(string colorText)
+        {
+            try
+            {
+                Icon fresh = CreateWorkIcon(colorText);
+                Icon old = _iconZero;
+                _iconZero = fresh;
+                if (_lastIsZero) _notify.Icon = _iconZero;
+                if (old != null && !ReferenceEquals(old, _iconNormal))
+                {
+                    try { old.Dispose(); } catch { }
+                }
+                _log.Info("工位模式托盘图标颜色已更新: " + (string.IsNullOrEmpty(colorText) ? "默认橙色" : colorText));
+            }
+            catch (Exception ex)
+            {
+                _log.Error("更新工位模式托盘图标失败", ex);
+            }
         }
 
         private static Icon LoadIconResource(string resourceName, Color fallbackColor, string fallbackLetter)

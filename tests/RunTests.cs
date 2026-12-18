@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Text;
 using ClashWifi;
@@ -28,6 +29,7 @@ namespace ClashWifiTests
             TestMiniJson();
             TestPollInterval();
             TestConfig(cfg);
+            TestTrayColor();
             TestTunPatchShape();
             TestSections();
 
@@ -141,6 +143,35 @@ namespace ClashWifiTests
             Check(err != null, "invalid config json reports error", null);
             err = c.ApplyJson("[]");
             Check(err != null, "non-object config json reports error", null);
+        }
+
+        private static void TestTrayColor()
+        {
+            Color c;
+            string hex;
+            Check(TrayIconRenderer.TryParseHexColor("#3b82f6", out c, out hex) && c.R == 0x3B && c.G == 0x82 && c.B == 0xF6 && hex == "#3B82F6", "tray color parse #RRGGBB", hex);
+            Check(TrayIconRenderer.TryParseHexColor("ff8800", out c, out hex) && c.R == 0xFF && c.G == 0x88 && c.B == 0 && hex == "#FF8800", "tray color parse without #", hex);
+            Check(!TrayIconRenderer.TryParseHexColor("red", out c, out hex), "tray color rejects name", null);
+            Check(!TrayIconRenderer.TryParseHexColor("#12345", out c, out hex), "tray color rejects short hex", null);
+            Check(!TrayIconRenderer.TryParseHexColor("#GGGGGG", out c, out hex), "tray color rejects non-hex", null);
+            Check(!TrayIconRenderer.TryParseHexColor("", out c, out hex), "tray color rejects empty", null);
+
+            TrayIconPalette blue = TrayIconRenderer.BuildWorkPalette(Color.FromArgb(0x3B, 0x82, 0xF6));
+            Check(!blue.WasAdjusted && blue.Top.ToArgb() == Color.FromArgb(0x3B, 0x82, 0xF6).ToArgb(), "tray palette blue keeps selected top", null);
+            Check(blue.Bottom.GetBrightness() < blue.Top.GetBrightness() && blue.Edge.GetBrightness() <= blue.Bottom.GetBrightness(), "tray palette derives darker bottom/edge", null);
+            TrayIconPalette light = TrayIconRenderer.BuildWorkPalette(Color.FromArgb(0xFF, 0xF2, 0x00));
+            Check(light.WasAdjusted && light.Top.GetBrightness() < 1f, "tray palette auto-darkens very light color", null);
+
+            using (Bitmap preview = TrayIconRenderer.RenderWorkBitmap(32, blue))
+            {
+                Check(preview.Width == 32 && preview.Height == 32, "tray preview bitmap size", null);
+                Check(preview.GetPixel(16, 16).A > 0, "tray preview bitmap has content", null);
+                Check(preview.GetPixel(0, 0).A == 0, "tray preview bitmap transparent corner", null);
+            }
+            using (Icon icon = TrayIconRenderer.CreateWorkIcon(blue))
+            {
+                Check(icon != null && icon.Width > 0 && icon.Height > 0, "tray custom icon creates", null);
+            }
         }
 
         private static void TestTunPatchShape()

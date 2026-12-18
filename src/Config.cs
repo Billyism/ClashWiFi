@@ -47,6 +47,7 @@ namespace ClashWifi
         public bool TunOnNormal = false;
         public bool TunOnZero = true;
         public bool NotifyBalloon = true;
+        public string WorkTrayColor = "";        // #RRGGBB; empty = built-in orange work tray icon
 
         // Timeouts (default 5 seconds)
         public int ConnectTimeoutMs = 5000;
@@ -201,6 +202,10 @@ namespace ClashWifi
     ""notifyBalloon"": true
   },
 
+  ""appearance"": {
+    ""workTrayColor"": """"
+  },
+
   ""timeouts"": {
     ""connectMs"": 5000,
     ""httpMs"": 5000
@@ -286,6 +291,10 @@ namespace ClashWifi
                 TunOnNormal = GetBool(behavior, "tunOnNormal", TunOnNormal);
                 TunOnZero = GetBool(behavior, "tunOnZero", TunOnZero);
                 NotifyBalloon = GetBool(behavior, "notifyBalloon", NotifyBalloon);
+
+                Dictionary<string, object> appearance = Sub(root, "appearance");
+                if (appearance.ContainsKey("workTrayColor")) ApplyAny(ref WorkTrayColor, appearance, "workTrayColor");
+                WorkTrayColor = (WorkTrayColor ?? "").Trim();
 
                 Dictionary<string, object> timeouts = Sub(root, "timeouts");
                 ConnectTimeoutMs = ClampInt(GetInt(timeouts, "connectMs", ConnectTimeoutMs), 1000, 120000);

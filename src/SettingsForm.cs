@@ -44,6 +44,12 @@ namespace ClashWifi
         // Behavior & logging tab
         private CheckBox _tunNormal, _tunZero, _balloon, _autoStart;
         private NumericUpDown _connectSec, _httpSec, _logMb;
+        private TextBox _workTrayColor;
+        private Panel _traySwatch;
+        private PictureBox _trayPreview32, _trayPreview16;
+        private Label _trayColorHint;
+
+        public event Action<string> TrayColorSaved;
 
         public SettingsForm(AppConfig cfg, Action onSaved)
         {
@@ -106,11 +112,14 @@ namespace ClashWifi
             tabs.TabPages.Add(tabZero);
 
             // ---------------- Tab 4: behavior / timeouts / logging
-            TableLayoutPanel tBehavior = NewTable(7);
+            TableLayoutPanel tBehavior = NewTable(8);
             r = 0;
             _tunNormal = AddCheck(tBehavior, r++, "正常模式开启 TUN", cfg.TunOnNormal, "默认关闭；正常模式走主 Wi-Fi 热点");
             _tunZero = AddCheck(tBehavior, r++, "工位模式开启 TUN", cfg.TunOnZero, "默认开启；工位模式通过 TUN 经 USB Wi-Fi 走工位主机");
             _balloon = AddCheck(tBehavior, r++, "模式变化时弹出气泡通知", cfg.NotifyBalloon, null);
+            _workTrayColor = AddTrayColorRow(tBehavior, r++, "工位模式托盘图标颜色", cfg.WorkTrayColor);
+            _workTrayColor.TextChanged += delegate { UpdateTrayColorPreview(); };
+            UpdateTrayColorPreview();
             _autoStart = AddCheck(tBehavior, r++, "开机自动启动", AutoStart.IsEnabled(), "登录 Windows 后自动启动 ClashWiFi 托盘");
             _connectSec = AddNum(tBehavior, r++, "Wi-Fi 连接超时（秒）", MillisToSeconds(cfg.ConnectTimeoutMs), 1, 120, "netsh wlan connect 后等待 SSID 生效的最长时间");
             _httpSec = AddNum(tBehavior, r++, "API 请求超时（秒）", MillisToSeconds(cfg.HttpTimeoutMs), 1, 120, "访问 mihomo 外部控制器的最长时间");
@@ -347,6 +356,126 @@ namespace ClashWifi
             return b;
         }
 
+        private TextBox AddTrayColorRow(TableLayoutPanel t, int row, string label, string value)
+        {
+            Label l = MakeLabel(label);
+            t.Controls.Add(l, 0, row);
+
+            TableLayoutPanel cell = new TableLayoutPanel();
+            cell.Dock = DockStyle.Fill;
+            cell.AutoSize = true;
+            cell.ColumnCount = 1;
+            cell.RowCount = 2;
+            cell.Margin = new Padding(0);
+            cell.Padding = new Padding(0);
+            cell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            cell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            FlowLayoutPanel rowPanel = new FlowLayoutPanel();
+            rowPanel.FlowDirection = FlowDirection.LeftToRight;
+            rowPanel.WrapContents = false;
+            rowPanel.AutoSize = true;
+            rowPanel.Margin = new Padding(0);
+            rowPanel.Padding = new Padding(0);
+
+            TextBox tb = new TextBox();
+            tb.Text = value ?? "";
+            tb.Width = 100;
+            tb.Margin = new Padding(3, 4, 8, 4);
+            _tip.SetToolTip(tb, "输入十六进制颜色代码，如 #3B82F6（# 可省略）；留空使用内置橙色图标");
+
+            _traySwatch = new Panel();
+            _traySwatch.Width = 24;
+            _traySwatch.Height = 24;
+            _traySwatch.BorderStyle = BorderStyle.FixedSingle;
+            _traySwatch.Margin = new Padding(0, 2, 10, 2);
+            _traySwatch.BackColor = TrayIconRenderer.DefaultWorkPalette.Top;
+            _tip.SetToolTip(_traySwatch, "图标顶部渐变颜色");
+
+            _trayPreview32 = new PictureBox();
+            _trayPreview32.Width = 32;
+            _trayPreview32.Height = 32;
+            _trayPreview32.SizeMode = PictureBoxSizeMode.CenterImage;
+            _trayPreview32.Margin = new Padding(0, 0, 4, 0);
+            _trayPreview32.BackColor = SystemColors.Control;
+            _tip.SetToolTip(_trayPreview32, "32px 预览");
+
+            _trayPreview16 = new PictureBox();
+            _trayPreview16.Width = 16;
+            _trayPreview16.Height = 16;
+            _trayPreview16.SizeMode = PictureBoxSizeMode.CenterImage;
+            _trayPreview16.Margin = new Padding(0, 8, 10, 0);
+            _trayPreview16.BackColor = SystemColors.Control;
+            _tip.SetToolTip(_trayPreview16, "16px 预览");
+
+            Button reset = new Button();
+            reset.Text = "恢复默认";
+            reset.AutoSize = true;
+            reset.Height = 26;
+            reset.Margin = new Padding(0, 3, 6, 3);
+            reset.Click += delegate { tb.Text = ""; tb.Focus(); };
+
+            rowPanel.Controls.Add(tb);
+            rowPanel.Controls.Add(_traySwatch);
+            rowPanel.Controls.Add(_trayPreview32);
+            rowPanel.Controls.Add(_trayPreview16);
+            rowPanel.Controls.Add(reset);
+
+            _trayColorHint = new Label();
+            _trayColorHint.AutoSize = true;
+            _trayColorHint.ForeColor = Color.FromArgb(100, 116, 139);
+            _trayColorHint.Margin = new Padding(3, 2, 3, 2);
+
+            cell.Controls.Add(rowPanel, 0, 0);
+            cell.Controls.Add(_trayColorHint, 0, 1);
+            t.Controls.Add(cell, 1, row);
+            return tb;
+        }
+
+        private void UpdateTrayColorPreview()
+        {
+            if (_workTrayColor == null || _traySwatch == null || _trayPreview32 == null || _trayPreview16 == null) return;
+            string raw = (_workTrayColor.Text ?? "").Trim();
+            if (raw.Length == 0)
+            {
+                TrayIconPalette def = TrayIconRenderer.DefaultWorkPalette;
+                _traySwatch.BackColor = def.Top;
+                SetPreviewImage(_trayPreview32, TrayIconRenderer.RenderWorkBitmap(32, def));
+                SetPreviewImage(_trayPreview16, TrayIconRenderer.RenderWorkBitmap(16, def));
+                _trayColorHint.Text = "留空使用内置橙色图标";
+                _trayColorHint.ForeColor = Color.FromArgb(100, 116, 139);
+                return;
+            }
+            Color selected;
+            string normalized;
+            if (!TrayIconRenderer.TryParseHexColor(raw, out selected, out normalized))
+            {
+                _traySwatch.BackColor = SystemColors.ControlDark;
+                SetPreviewImage(_trayPreview32, null);
+                SetPreviewImage(_trayPreview16, null);
+                _trayColorHint.Text = "格式无效，请输入 #RRGGBB，例如 #3B82F6";
+                _trayColorHint.ForeColor = Color.Firebrick;
+                return;
+            }
+            TrayIconPalette palette = TrayIconRenderer.BuildWorkPalette(selected);
+            _traySwatch.BackColor = palette.Top;
+            SetPreviewImage(_trayPreview32, TrayIconRenderer.RenderWorkBitmap(32, palette));
+            SetPreviewImage(_trayPreview16, TrayIconRenderer.RenderWorkBitmap(16, palette));
+            _trayColorHint.Text = palette.WasAdjusted
+                ? "颜色偏浅，已自动压暗以保证白色「工」字清晰"
+                : "预览：自动生成渐变与描边";
+            _trayColorHint.ForeColor = palette.WasAdjusted
+                ? Color.FromArgb(180, 83, 9)
+                : Color.FromArgb(100, 116, 139);
+        }
+
+        private static void SetPreviewImage(PictureBox box, Image image)
+        {
+            Image old = box.Image;
+            box.Image = image;
+            if (old != null) old.Dispose();
+        }
+
         // ---------------------------------------------------------------- data loading
 
         private void RefreshAdapters()
@@ -541,6 +670,18 @@ namespace ClashWifi
                 MessageBox.Show("轮询间隔格式不正确，请输入 10–86400 秒之间的数值，或选择 30秒 / 1分钟 / 3分钟 / 5分钟 / 10分钟。", "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+            string normalizedWorkColor = "";
+            string workTrayColorText = (_workTrayColor.Text ?? "").Trim();
+            if (workTrayColorText.Length > 0)
+            {
+                Color parsedColor;
+                if (!TrayIconRenderer.TryParseHexColor(workTrayColorText, out parsedColor, out normalizedWorkColor))
+                {
+                    MessageBox.Show("工位模式托盘图标颜色格式不正确，请输入 #RRGGBB，例如 #3B82F6，或留空使用默认橙色图标。", "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    _workTrayColor.Focus();
+                    return;
+                }
+            }
 
             Dictionary<string, object> wifi = new Dictionary<string, object>();
             wifi["hotspotAdapter"] = hotspotAdapter;
@@ -576,6 +717,9 @@ namespace ClashWifi
             Dictionary<string, object> logging = new Dictionary<string, object>();
             logging["maxBytes"] = (long)Math.Round((double)_logMb.Value * 1024.0 * 1024.0);
 
+            Dictionary<string, object> appearance = new Dictionary<string, object>();
+            appearance["workTrayColor"] = normalizedWorkColor;
+
             Dictionary<string, object> root = new Dictionary<string, object>();
             root["pollIntervalSeconds"] = (long)pollSeconds;
             root["wifi"] = wifi;
@@ -583,6 +727,7 @@ namespace ClashWifi
             root["zero"] = zero;
             root["route"] = route;
             root["behavior"] = behavior;
+            root["appearance"] = appearance;
             root["timeouts"] = timeouts;
             root["logging"] = logging;
 
@@ -614,6 +759,7 @@ namespace ClashWifi
                 MessageBox.Show("更新开机自启设置失败：\n" + ex.Message, "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
 
+            if (TrayColorSaved != null) TrayColorSaved(normalizedWorkColor);
             if (_onSaved != null) _onSaved();
             DialogResult = DialogResult.OK;
             Close();

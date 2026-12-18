@@ -29,6 +29,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 - **每轮轮询只做定向检查**：网卡已连接配置目标 SSID 时跳过扫描；未连接时才只对该网卡定向扫描配置的 SSID（找到或扫描完成就立即返回）。扫描到主热点（如 `手机热点`）时先自动连接，再按结果切换；同时每轮都确保 USB Wi-Fi 连在配置的目标 SSID（如 `WORK-WIFI`）上，两个模式下都保持。
 - **断网/网络变化即时触发**：监听 Windows 网络可用性与地址变化事件，Wi-Fi 断开、重连或切换后约 2 秒自动立即检测一次，不必等 10 分钟轮询。
 - 托盘图标颜色区分模式；悬浮提示显示模式、TUN 状态、WLAN 与 USB 当前 SSID。
+- 工位模式托盘图标支持自定义颜色：在设置中输入 `#RRGGBB` 颜色代码即可，渐变与描边自动生成；留空使用内置橙色图标。
 - 原生设置窗口：Wi-Fi 扫描、网卡下拉、订阅按 Clash Verge 名称下拉、自动读取 API 地址/密钥。
 - 单日志文件，超出上限自动清空重写；托盘右键可直接用记事本打开日志文件。
 - 支持 `--dry-run` 只读诊断，不切换模式、不改系统状态。
@@ -90,7 +91,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 - **Wi-Fi**：轮询间隔（下拉可选 30 秒 / 1 分钟 / 3 分钟 / 5 分钟 / 10 分钟，也支持手动输入）；主/ USB 无线网卡下拉选择；SSID 可编辑下拉框 + 扫描附近 Wi-Fi；自动重连选项。
 - **订阅**：自动显示 Clash Verge 配置目录、API 地址与密钥读取状态；正常/工位订阅按 Verge 中的订阅名称选择。
 - **工位与路由**：工位主机地址/端口、TCP 探测、指定网段路由只读检查。
-- **行为与日志**：TUN 开关、气泡通知、开机自动启动、Wi-Fi 连接超时（秒）、API 超时（秒）、单日志文件上限（MB）。
+- **行为与日志**：TUN 开关、气泡通知、工位模式托盘图标颜色（输入 `#RRGGBB`，实时预览 32/16px 效果，留空恢复默认橙色）、开机自动启动、Wi-Fi 连接超时（秒）、API 超时（秒）、单日志文件上限（MB）。
 
 ## 配置文件
 
@@ -114,6 +115,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 | `behavior.tunOnNormal` | `false` | 正常模式期望 TUN 关闭 |
 | `behavior.tunOnZero` | `true` | 工位模式期望 TUN 开启 |
 | `behavior.notifyBalloon` | `true` | 模式变化弹气泡通知 |
+| `appearance.workTrayColor` | `""` | 工位模式托盘图标顶部颜色，`#RRGGBB`（可省略 `#`）；留空使用内置橙色图标，渐变与描边自动推导 |
 | `timeouts.connectMs` | `5000` | Wi-Fi 连接等待超时（毫秒） |
 | `timeouts.httpMs` | `5000` | 普通 API 请求超时（毫秒）；整包 PUT 重载单独使用至少 30 秒超时 |
 | `logging.maxBytes` | `1048576` | 单日志文件上限（字节，默认 1 MB），超限清空重写 |
@@ -146,7 +148,7 @@ powershell -ExecutionPolicy Bypass -File D:\code\clashwifi\build_installer.ps1
 - `assets\app.ico`：应用主图标（设置窗口、开始菜单、exe、安装/卸载项）
 - `assets\tray_normal.ico`、`assets\tray_work.ico`：托盘正常/工位模式图标
 - `tools\GenerateIcons.cs`：图标生成源码（多尺寸 ICO 绘制）
-- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.8）
+- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.9）
 
 ## 测试与诊断（只读，不会切换模式）
 
@@ -179,6 +181,8 @@ Get-Content "$env:LOCALAPPDATA\ClashWifi\dryrun-report.txt" -Encoding UTF8
 - `src/Orchestrator.cs`：轮询状态机、模式切换流程与安全门槛
 - `src/TrayApp.cs`：NotifyIcon / 托盘菜单 / 气泡 / 单实例控制
 - `src/SettingsForm.cs`：原生 WinForms 设置窗口
+- `src/AppInfo.cs`：应用版本号
+- `src/TrayIconRenderer.cs`：工位托盘图标颜色解析、渐变推导与运行时多尺寸 ICO 生成
 - `src/Logger.cs`：单日志文件，超限重置并清理旧轮转文件
 - `src/MiniJson.cs`：极简 JSON 解析/序列化
 - `src/Diagnostics.cs`：只读 dry-run 报告

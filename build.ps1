@@ -36,7 +36,7 @@ $coreSrc = @($allSrc | Where-Object { $_ -notmatch '\\Program\.cs$' -and $_ -not
 $testMain = Join-Path $testsDir 'RunTests.cs'
 & $csc /nologo /target:exe /optimize+ /utf8output /codepage:65001 `
     "/out:$testsDir\ClashWifi.Test.exe" `
-    /r:System.dll /r:System.Core.dll `
+    /r:System.dll /r:System.Core.dll /r:System.Drawing.dll `
     @coreSrc $testMain
 if ($LASTEXITCODE -ne 0) { throw "test harness build failed ($LASTEXITCODE)" }
 
