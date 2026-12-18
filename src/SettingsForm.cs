@@ -382,7 +382,30 @@ namespace ClashWifi
             tb.Text = value ?? "";
             tb.Width = 100;
             tb.Margin = new Padding(3, 4, 8, 4);
-            _tip.SetToolTip(tb, "输入十六进制颜色代码，如 #3B82F6（# 可省略）；留空使用内置橙色图标");
+            _tip.SetToolTip(tb, "输入十六进制颜色代码，如 #3B82F6（# 可省略），或点击「选择颜色…」；留空使用内置橙色图标");
+
+            Button pickColor = new Button();
+            pickColor.Text = "选择颜色…";
+            pickColor.AutoSize = true;
+            pickColor.Height = 26;
+            pickColor.Margin = new Padding(0, 3, 8, 3);
+            pickColor.Click += delegate
+            {
+                Color current;
+                string currentHex;
+                using (ColorDialog dlg = new ColorDialog())
+                {
+                    dlg.FullOpen = true;
+                    dlg.AllowFullOpen = true;
+                    if (TrayIconRenderer.TryParseHexColor(tb.Text, out current, out currentHex)) dlg.Color = current;
+                    else dlg.Color = TrayIconRenderer.DefaultWorkPalette.Top;
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        tb.Text = string.Format("#{0:X2}{1:X2}{2:X2}", dlg.Color.R, dlg.Color.G, dlg.Color.B);
+                    }
+                }
+            };
+            _tip.SetToolTip(pickColor, "打开 Windows 原生取色器选择颜色");
 
             _traySwatch = new Panel();
             _traySwatch.Width = 24;
@@ -411,23 +434,33 @@ namespace ClashWifi
             Button reset = new Button();
             reset.Text = "恢复默认";
             reset.AutoSize = true;
-            reset.Height = 26;
-            reset.Margin = new Padding(0, 3, 6, 3);
+            reset.Height = 24;
+            reset.Margin = new Padding(0, 0, 8, 0);
             reset.Click += delegate { tb.Text = ""; tb.Focus(); };
 
             rowPanel.Controls.Add(tb);
+            rowPanel.Controls.Add(pickColor);
             rowPanel.Controls.Add(_traySwatch);
             rowPanel.Controls.Add(_trayPreview32);
             rowPanel.Controls.Add(_trayPreview16);
-            rowPanel.Controls.Add(reset);
+
+            FlowLayoutPanel rowPanel2 = new FlowLayoutPanel();
+            rowPanel2.FlowDirection = FlowDirection.LeftToRight;
+            rowPanel2.WrapContents = false;
+            rowPanel2.AutoSize = true;
+            rowPanel2.Margin = new Padding(0, 2, 0, 0);
+            rowPanel2.Padding = new Padding(0);
 
             _trayColorHint = new Label();
             _trayColorHint.AutoSize = true;
             _trayColorHint.ForeColor = Color.FromArgb(100, 116, 139);
-            _trayColorHint.Margin = new Padding(3, 2, 3, 2);
+            _trayColorHint.Margin = new Padding(0, 4, 3, 2);
+
+            rowPanel2.Controls.Add(reset);
+            rowPanel2.Controls.Add(_trayColorHint);
 
             cell.Controls.Add(rowPanel, 0, 0);
-            cell.Controls.Add(_trayColorHint, 0, 1);
+            cell.Controls.Add(rowPanel2, 0, 1);
             t.Controls.Add(cell, 1, row);
             return tb;
         }
@@ -462,7 +495,7 @@ namespace ClashWifi
             SetPreviewImage(_trayPreview32, TrayIconRenderer.RenderWorkBitmap(32, palette));
             SetPreviewImage(_trayPreview16, TrayIconRenderer.RenderWorkBitmap(16, palette));
             _trayColorHint.Text = palette.WasAdjusted
-                ? "颜色偏浅，已自动压暗以保证白色「工」字清晰"
+                ? "颜色偏浅，已自动压暗以保证清晰"
                 : "预览：自动生成渐变与描边";
             _trayColorHint.ForeColor = palette.WasAdjusted
                 ? Color.FromArgb(180, 83, 9)
