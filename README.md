@@ -80,8 +80,8 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 - 手动切到工位模式
 - 开机自动启动（勾选式，直接读写当前用户的启动项）
 - 打开配置文件
-- 设置
 - 打开日志文件
+- 设置
 - 退出
 
 双击托盘图标 = 立即重新检测。托盘悬浮提示按行显示：`ClashWiFi 版本号` / `正常模式`或`工位模式` / `TUN：on`或`TUN：off` / `WLAN：...` / `USB：...`。Wi-Fi 断开或网络变化时会在约 2 秒后自动重新检测，主热点掉线会立即触发工位模式切换流程。
@@ -148,7 +148,7 @@ powershell -ExecutionPolicy Bypass -File D:\code\clashwifi\build_installer.ps1
 - `assets\app.ico`：应用主图标（设置窗口、开始菜单、exe、安装/卸载项）
 - `assets\tray_normal.ico`、`assets\tray_work.ico`：托盘正常/工位模式图标
 - `tools\GenerateIcons.cs`：图标生成源码（多尺寸 ICO 绘制）
-- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.10）
+- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.11）
 
 ## 测试与诊断（只读，不会切换模式）
 

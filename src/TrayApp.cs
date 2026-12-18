@@ -104,9 +104,9 @@ namespace ClashWifi
             _menu.Items.Add(manualZero);
             _menu.Items.Add(_startupItem);
             _menu.Items.Add(openConfig);
+            _menu.Items.Add(openLog);
             _menu.Items.Add(settings);
             _menu.Items.Add(new ToolStripSeparator());
-            _menu.Items.Add(openLog);
             _menu.Items.Add(exit);
             _menu.Opening += delegate { _startupItem.Checked = AutoStart.IsEnabled(); };
 
