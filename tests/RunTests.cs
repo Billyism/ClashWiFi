@@ -106,6 +106,7 @@ namespace ClashWifiTests
             Check(string.IsNullOrEmpty(def.SanmaoProfileUid) && string.IsNullOrEmpty(def.ZeroProfileUid) && string.IsNullOrEmpty(def.ZeroHost), "generic defaults have no profile uids/host", null);
             Check(def.ConnectTimeoutMs == 5000 && def.HttpTimeoutMs == 5000, "default timeouts are 5s", null);
             Check(def.LogMaxBytes == 1048576, "default log max is 1MB", null);
+            Check(def.PauseDisconnectUsb, "default pauseDisconnectUsb is true", null);
             string detected = def.ConfigDir;
             Check(!string.IsNullOrEmpty(detected), "Clash Verge config dir auto-detected", detected);
             List<ClashProfile> profiles = ProfileStore.LoadProfiles(def);
@@ -122,7 +123,7 @@ namespace ClashWifiTests
                 Check(!string.IsNullOrEmpty(zeroMarker), "Zero proxy marker auto-detected", zeroMarker);
             }
 
-            string custom = "{\"pollIntervalSeconds\":120,\"wifi\":{\"hotspotAdapter\":\"Wi-Fi\",\"hotspotSsid\":\"PhoneSSID\",\"usbAdapter\":\"WLAN 9\",\"usbSsid\":\"CampusSSID\",\"autoConnectHotspot\":false,\"autoConnectUsb\":false},\"clash\":{\"configDir\":\"D:\\\\verge\",\"normalProfileUid\":\"N1\",\"normalProfileFile\":\"\",\"zeroProfileUid\":\"Z1\",\"zeroProfileFile\":\"custom-zero.yaml\",\"zeroProxyMarker\":\"ZeroX\",\"controller\":\"http://127.0.0.1:9999\",\"secret\":\"abc\"},\"zero\":{\"host\":\"10.9.9.9\",\"port\":7999,\"probeTcp\":false},\"route\":{\"checkEnabled\":false,\"destination\":\"172.16.0.0\",\"mask\":\"255.240.0.0\"},\"behavior\":{\"tunOnNormal\":true,\"tunOnZero\":false,\"notifyBalloon\":false},\"timeouts\":{\"connectMs\":5000,\"httpMs\":3000},\"logging\":{\"maxBytes\":102400}}";
+            string custom = "{\"pollIntervalSeconds\":120,\"wifi\":{\"hotspotAdapter\":\"Wi-Fi\",\"hotspotSsid\":\"PhoneSSID\",\"usbAdapter\":\"WLAN 9\",\"usbSsid\":\"CampusSSID\",\"autoConnectHotspot\":false,\"autoConnectUsb\":false},\"clash\":{\"configDir\":\"D:\\\\verge\",\"normalProfileUid\":\"N1\",\"normalProfileFile\":\"\",\"zeroProfileUid\":\"Z1\",\"zeroProfileFile\":\"custom-zero.yaml\",\"zeroProxyMarker\":\"ZeroX\",\"controller\":\"http://127.0.0.1:9999\",\"secret\":\"abc\"},\"zero\":{\"host\":\"10.9.9.9\",\"port\":7999,\"probeTcp\":false},\"route\":{\"checkEnabled\":false,\"destination\":\"172.16.0.0\",\"mask\":\"255.240.0.0\"},\"behavior\":{\"tunOnNormal\":true,\"tunOnZero\":false,\"notifyBalloon\":false,\"pauseDisconnectUsb\":false},\"timeouts\":{\"connectMs\":5000,\"httpMs\":3000},\"logging\":{\"maxBytes\":102400}}";
             AppConfig c = new AppConfig();
             err = c.ApplyJson(custom);
             Check(err == null, "custom config json parses", err);
@@ -136,6 +137,7 @@ namespace ClashWifiTests
             Check(c.ZeroHost == "10.9.9.9" && c.ZeroPort == 7999 && !c.ProbeTcp, "config zero", null);
             Check(!c.RouteCheckEnabled && c.RouteDestination == "172.16.0.0" && c.RouteMask == "255.240.0.0", "config route", null);
             Check(c.TunOnNormal && !c.TunOnZero && !c.NotifyBalloon, "config behavior", null);
+            Check(!c.PauseDisconnectUsb, "config behavior pauseDisconnectUsb", null);
             Check(c.ConnectTimeoutMs == 5000 && c.HttpTimeoutMs == 3000, "config timeouts", null);
             Check(c.LogMaxBytes == 102400, "config logging", null);
 

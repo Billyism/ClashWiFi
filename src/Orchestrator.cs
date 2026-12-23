@@ -11,6 +11,7 @@ namespace ClashWifi
         public string UsbSsid = "-";
         public bool IsZero;
         public bool TunEnabled;
+        public bool Paused;
         public DateTime Timestamp;
     }
 
@@ -30,6 +31,8 @@ namespace ClashWifi
         private const int ActForceNormal = 1;
         private const int ActForceZero = 2;
         private const int ActReloadConfig = 3;
+        private const int ActPause = 4;
+        private const int ActResume = 5;
 
         private readonly AppConfig _cfg;
         private readonly Logger _log;
@@ -43,8 +46,10 @@ namespace ClashWifi
         private readonly AutoResetEvent _signal = new AutoResetEvent(false);
         private Thread _thread;
         private volatile bool _running;
+        private volatile bool _paused;
 
         public Action<StatusSnapshot> OnStatus;
+        public bool IsPaused { get { return _paused; } }
 
         public Orchestrator(AppConfig cfg, Logger log, WifiService wifi, ClashService clash, PayloadBuilder payloads, RouteGuard guard)
         {
@@ -67,10 +72,32 @@ namespace ClashWifi
             try { _signal.Set(); } catch { }
         }
 
-        public void RequestRecheck() { Enqueue(ActPoll); }
-        public void RequestManualNormal() { Enqueue(ActForceNormal); }
-        public void RequestManualZero() { Enqueue(ActForceZero); }
-        public void RequestReloadConfig() { Enqueue(ActReloadConfig); }
+        public void RequestRecheck() { if (_paused) return; Enqueue(ActPoll); }
+        public void RequestManualNormal() { if (_paused) return; Enqueue(ActForceNormal); }
+        public void RequestManualZero() { if (_paused) return; Enqueue(ActForceZero); }
+        public void RequestReloadConfig() { if (_paused) return; Enqueue(ActReloadConfig); }
+
+        public void RequestPause()
+        {
+            lock (_queueLock)
+            {
+                _actions.Clear();
+                _paused = true;
+                _actions.Enqueue(ActPause);
+            }
+            try { _signal.Set(); } catch { }
+        }
+
+        public void RequestResume()
+        {
+            lock (_queueLock)
+            {
+                _actions.Clear();
+                _paused = false;
+                _actions.Enqueue(ActResume);
+            }
+            try { _signal.Set(); } catch { }
+        }
 
         private void Enqueue(int action)
         {
@@ -95,6 +122,11 @@ namespace ClashWifi
                 int action = Dequeue();
                 if (action < 0)
                 {
+                    if (_paused)
+                    {
+                        _signal.WaitOne(60000);
+                        continue;
+                    }
                     TimeSpan remain = nextPoll - DateTime.UtcNow;
                     if (remain <= TimeSpan.Zero)
                     {
@@ -109,19 +141,24 @@ namespace ClashWifi
                     }
                 }
 
+                if (_paused && action != ActPause && action != ActResume) continue;
                 if (action == ActPoll) nextPoll = DateTime.UtcNow.AddSeconds(_cfg.PollIntervalSeconds);
+                if (action == ActResume) nextPoll = DateTime.UtcNow.AddSeconds(_cfg.PollIntervalSeconds);
 
                 try
                 {
                     if (action == ActForceNormal) { _log.Info("=== 手动操作：切到 三毛+喵喵 ==="); ApplyNormalInternal("手动"); }
                     else if (action == ActForceZero) { _log.Info("=== 手动操作：切到工位模式 ==="); ApplyZeroInternal("手动"); }
                     else if (action == ActReloadConfig) { ReloadConfig(); }
+                    else if (action == ActPause) { PauseAndRestoreNormal(); }
+                    else if (action == ActResume) { _log.Info("=== 恢复自动检测 ==="); ReloadConfig(); }
                     else { Poll(); }
                 }
                 catch (Exception ex)
                 {
                     _log.Error("执行动作失败", ex);
-                    PublishStatus("出错（详见日志）", false);
+                    if (_paused) PublishStatus("已暂停检测（出错，详见日志）", false);
+                    else PublishStatus("出错（详见日志）", false);
                 }
             }
         }
@@ -144,6 +181,11 @@ namespace ClashWifi
 
         private void Poll()
         {
+            if (_paused)
+            {
+                _log.Info("自动检测已暂停，跳过本次轮询");
+                return;
+            }
             _log.Info("===== 定时周期检测（间隔 " + _cfg.PollIntervalSeconds + " 秒）=====");
 
             Dictionary<string, string> ssids = SafeSsids();
@@ -177,6 +219,7 @@ namespace ClashWifi
         private bool EnsureTargetConnected(string label, string adapterAlias, string targetSsid, string currentSsid, bool autoConnect, out string finalSsid)
         {
             finalSsid = currentSsid;
+            if (_paused) return false;
             if (string.Equals(currentSsid, targetSsid, StringComparison.Ordinal))
             {
                 _log.Info(string.Format("{0} 已连接配置目标 \"{1}\"，跳过扫描", label, targetSsid));
@@ -192,6 +235,11 @@ namespace ClashWifi
                 _log.Warn(string.Format("{0} 定向扫描失败（耗时 {1} ms）: {2}", label, elapsed, scanErr));
             else
                 _log.Info(string.Format("{0} 定向扫描完成: \"{1}\" {2}（耗时 {3} ms）", label, targetSsid, visible ? "存在" : "未发现", elapsed));
+            if (_paused)
+            {
+                _log.Info("自动检测已暂停，取消连接 " + label);
+                return false;
+            }
             if (!visible) return false;
 
             if (!autoConnect)
@@ -214,19 +262,22 @@ namespace ClashWifi
 
         // ---------------------------------------------------------------- Normal
 
-        private void ApplyNormalInternal(string reason)
+        private void ApplyNormalInternal(string reason, bool ensureUsb = true)
         {
             _log.Info(string.Format("应用正常模式：三毛+喵喵 / TUN {0}（{1}）", _cfg.TunOnNormal ? "开" : "关", reason));
 
             // Best-effort: keep USB Wi-Fi on the configured USB SSID in normal mode as well.
-            string diagUsb;
-            string usb = _wifi.GetSsid(_cfg.UsbAdapter, out diagUsb);
-            if (!string.Equals(usb, _cfg.UsbSsid, StringComparison.Ordinal) && _cfg.AutoConnectUsb)
+            if (ensureUsb)
             {
-                _log.Info(string.Format("USB WiFi 当前不是 {0}（{1}），尝试连接 {0}...", _cfg.UsbSsid, Show(usb)));
-                string msg;
-                _wifi.Connect(_cfg.UsbAdapter, _cfg.UsbSsid, _cfg.UsbSsid, _cfg.ConnectTimeoutMs, out msg);
-                _log.Info("连接 " + _cfg.UsbSsid + " 结果: " + msg);
+                string diagUsb;
+                string usb = _wifi.GetSsid(_cfg.UsbAdapter, out diagUsb);
+                if (!string.Equals(usb, _cfg.UsbSsid, StringComparison.Ordinal) && _cfg.AutoConnectUsb)
+                {
+                    _log.Info(string.Format("USB WiFi 当前不是 {0}（{1}），尝试连接 {0}...", _cfg.UsbSsid, Show(usb)));
+                    string msg;
+                    _wifi.Connect(_cfg.UsbAdapter, _cfg.UsbSsid, _cfg.UsbSsid, _cfg.ConnectTimeoutMs, out msg);
+                    _log.Info("连接 " + _cfg.UsbSsid + " 结果: " + msg);
+                }
             }
 
             string pingDetail;
@@ -274,6 +325,11 @@ namespace ClashWifi
 
         private void ApplyZeroInternal(string reason)
         {
+            if (_paused)
+            {
+                _log.Info("自动检测已暂停，取消工位模式应用");
+                return;
+            }
             _log.Info("应用工位模式（" + reason + "）：先校验 USB WiFi 已连目标 SSID，再切换配置并开 TUN");
 
             // Gate 1: USB Wi-Fi must be connected to the configured USB SSID.
@@ -330,6 +386,11 @@ namespace ClashWifi
             }
 
             // Switch subscription first (Zero YAML is always re-read fresh from disk).
+            if (_paused)
+            {
+                _log.Info("自动检测已暂停，不切换工位订阅");
+                return;
+            }
             if (!_clash.IsZeroLive())
             {
                 if (_clash.GetTunEnabled())
@@ -366,6 +427,11 @@ namespace ClashWifi
             }
 
             bool wantTun = _cfg.TunOnZero;
+            if (_paused)
+            {
+                _log.Info("自动检测已暂停，不开启 TUN");
+                return;
+            }
             bool tunNow = _clash.GetTunEnabled();
             if (tunNow != wantTun)
             {
@@ -382,6 +448,114 @@ namespace ClashWifi
             PublishStatus(wantTun
                 ? string.Format("工位模式 + TUN（经 {0} WiFi）", _cfg.UsbSsid)
                 : string.Format("工位模式（TUN 关，经 {0} WiFi）", _cfg.UsbSsid), true);
+        }
+
+        // ---------------------------------------------------------------- Pause / resume
+
+        private void PauseAndRestoreNormal()
+        {
+            _log.Info("=== 暂停自动检测并恢复正常上网模式 ===");
+            bool ok = true;
+            string failReason = "";
+            string pingDetail;
+            if (!_clash.Ping(out pingDetail))
+            {
+                ok = false;
+                failReason = "Clash 控制器不可用: " + pingDetail;
+                _log.Warn("暂停恢复跳过 Clash 切换：" + failReason);
+            }
+            else
+            {
+                try
+                {
+                    if (_clash.GetTunEnabled())
+                    {
+                        _log.Info("暂停恢复：先关闭 TUN");
+                        _clash.SetTun(false);
+                        _log.Info("暂停恢复：TUN 已关闭");
+                    }
+                    else
+                    {
+                        _log.Info("暂停恢复：TUN 已处于关闭状态");
+                    }
+
+                    if (_clash.IsZeroLive())
+                    {
+                        string src;
+                        string yaml = _payloads.BuildSanmaoPayload(out src);
+                        _log.Info("暂停恢复：PUT 三毛配置（" + yaml.Length + " chars，template=" + src + "）");
+                        _clash.ReloadPayload(yaml);
+                        if (_clash.IsZeroLive())
+                            throw new InvalidOperationException("PUT 三毛后仍检测到工位订阅节点。");
+                        _log.Info("暂停恢复：三毛配置已生效");
+                    }
+                    else
+                    {
+                        _log.Info("暂停恢复：当前已是三毛订阅，无需重载配置");
+                    }
+
+                    if (_clash.GetTunEnabled())
+                    {
+                        _log.Warn("暂停恢复：切换后 TUN 仍开启，再次关闭");
+                        _clash.SetTun(false);
+                    }
+                    if (_clash.GetTunEnabled())
+                        throw new InvalidOperationException("TUN 仍处于开启状态。");
+                }
+                catch (Exception ex)
+                {
+                    ok = false;
+                    failReason = ex.Message;
+                    _log.Error("暂停恢复：恢复正常上网模式失败", ex);
+                    try
+                    {
+                        if (_clash.Ping(out pingDetail) && _clash.GetTunEnabled())
+                        {
+                            _clash.SetTun(false);
+                            _log.Warn("暂停恢复失败后已尽力关闭 TUN");
+                        }
+                    }
+                    catch (Exception ex2) { _log.Error("暂停恢复：尽力关闭 TUN 失败", ex2); }
+                }
+            }
+
+            if (!ok)
+            {
+                _log.Warn("暂停恢复未完成：" + failReason + "；保持暂停状态，未主动断开 USB WiFi");
+                PublishStatus("已暂停检测（恢复正常失败，请检查 Clash）", false);
+                return;
+            }
+
+            if (_cfg.PauseDisconnectUsb)
+            {
+                try
+                {
+                    string diagUsb;
+                    string usb = _wifi.GetSsid(_cfg.UsbAdapter, out diagUsb);
+                    if (!string.IsNullOrEmpty(_cfg.UsbSsid) && string.Equals(usb, _cfg.UsbSsid, StringComparison.Ordinal))
+                    {
+                        _log.Info(string.Format("暂停恢复：按设置断开 USB WiFi {0} 与 \"{1}\" 的连接", _cfg.UsbAdapter, _cfg.UsbSsid));
+                        string msg;
+                        bool disconnected = _wifi.Disconnect(_cfg.UsbAdapter, out msg);
+                        _log.Info("暂停恢复：断开 USB WiFi " + (disconnected ? "成功" : "失败") + " | " + msg);
+                    }
+                    else
+                    {
+                        _log.Info("暂停恢复：USB WiFi 当前未连接配置的工位 SSID，无需断开");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _log.Error("暂停恢复：断开 USB WiFi 失败", ex);
+                }
+            }
+            else
+            {
+                _log.Info("暂停恢复：设置未开启“暂停检测时断开 USB Wi-Fi”，保留当前 USB WiFi 连接");
+            }
+
+            _log.Info("已暂停自动检测：正常订阅 + TUN 关闭，等待手动恢复检测");
+            PublishStatus("已暂停检测（正常上网）", false);
         }
 
         // ---------------------------------------------------------------- helpers
@@ -433,6 +607,7 @@ namespace ClashWifi
             StatusSnapshot snap = new StatusSnapshot();
             snap.Mode = mode;
             snap.IsZero = isZero;
+            snap.Paused = _paused;
             snap.Timestamp = DateTime.Now;
             try
             {

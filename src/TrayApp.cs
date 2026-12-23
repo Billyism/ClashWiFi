@@ -24,6 +24,11 @@ namespace ClashWifi
         private readonly ToolStripMenuItem _wifiItem = new ToolStripMenuItem("WLAN=-  USB=-");
         private readonly ToolStripMenuItem _timeItem = new ToolStripMenuItem("更新时间：-");
         private readonly ToolStripMenuItem _startupItem = new ToolStripMenuItem("开机自动启动");
+        private readonly ToolStripMenuItem _pauseItem = new ToolStripMenuItem("暂停检测（恢复正常上网）");
+        private readonly ToolStripMenuItem _recheckItem = new ToolStripMenuItem("立即重新检测");
+        private readonly ToolStripMenuItem _reloadItem = new ToolStripMenuItem("重新加载配置并检测");
+        private readonly ToolStripMenuItem _manualNormalItem = new ToolStripMenuItem("手动切到 三毛+喵喵");
+        private readonly ToolStripMenuItem _manualZeroItem = new ToolStripMenuItem("手动切到工位模式");
         private readonly Icon _iconNormal;
         private Icon _iconZero;
         private bool _lastIsZero;
@@ -46,10 +51,17 @@ namespace ClashWifi
             _wifiItem.Enabled = false;
             _timeItem.Enabled = false;
 
-            ToolStripMenuItem recheck = new ToolStripMenuItem("立即重新检测");
-            recheck.Click += delegate { _orch.RequestRecheck(); };
-            ToolStripMenuItem reloadConfig = new ToolStripMenuItem("重新加载配置并检测");
-            reloadConfig.Click += delegate { _orch.RequestReloadConfig(); };
+            _recheckItem.Click += delegate { _orch.RequestRecheck(); };
+            _reloadItem.Click += delegate { _orch.RequestReloadConfig(); };
+            _pauseItem.Click += delegate
+            {
+                bool wantPause = !_orch.IsPaused;
+                _pauseItem.Checked = wantPause;
+                UpdatePausedMenuState(wantPause);
+                _statusItem.Text = wantPause ? "状态：正在暂停并恢复正常上网…" : "状态：正在恢复自动检测…";
+                if (wantPause) _orch.RequestPause();
+                else _orch.RequestResume();
+            };
             ToolStripMenuItem settings = new ToolStripMenuItem("设置");
             settings.Click += delegate { ShowSettings(); };
             _startupItem.Checked = AutoStart.IsEnabled();
@@ -73,10 +85,8 @@ namespace ClashWifi
                 try { Process.Start("notepad.exe", "\"" + _cfg.ConfigFile + "\""); }
                 catch (Exception ex) { _log.Error("打开配置文件失败", ex); }
             };
-            ToolStripMenuItem manualNormal = new ToolStripMenuItem("手动切到 三毛+喵喵");
-            manualNormal.Click += delegate { _orch.RequestManualNormal(); };
-            ToolStripMenuItem manualZero = new ToolStripMenuItem("手动切到工位模式");
-            manualZero.Click += delegate { _orch.RequestManualZero(); };
+            _manualNormalItem.Click += delegate { _orch.RequestManualNormal(); };
+            _manualZeroItem.Click += delegate { _orch.RequestManualZero(); };
             ToolStripMenuItem openLog = new ToolStripMenuItem("打开日志文件");
             openLog.Click += delegate
             {
@@ -98,22 +108,33 @@ namespace ClashWifi
             _menu.Items.Add(_wifiItem);
             _menu.Items.Add(_timeItem);
             _menu.Items.Add(new ToolStripSeparator());
-            _menu.Items.Add(recheck);
-            _menu.Items.Add(reloadConfig);
-            _menu.Items.Add(manualNormal);
-            _menu.Items.Add(manualZero);
+            _menu.Items.Add(_pauseItem);
+            _menu.Items.Add(_recheckItem);
+            _menu.Items.Add(_reloadItem);
+            _menu.Items.Add(_manualNormalItem);
+            _menu.Items.Add(_manualZeroItem);
             _menu.Items.Add(_startupItem);
             _menu.Items.Add(openConfig);
             _menu.Items.Add(openLog);
             _menu.Items.Add(settings);
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(exit);
-            _menu.Opening += delegate { _startupItem.Checked = AutoStart.IsEnabled(); };
+            _menu.Opening += delegate
+            {
+                _startupItem.Checked = AutoStart.IsEnabled();
+                bool paused = _orch.IsPaused;
+                _pauseItem.Checked = paused;
+                UpdatePausedMenuState(paused);
+            };
 
             // React immediately when Wi-Fi disconnects / network address changes (debounced 2 s).
             _netTimer = new System.Threading.Timer(delegate
             {
-                try { _orch.RequestRecheck(); } catch { }
+                try
+                {
+                    if (!_orch.IsPaused) _orch.RequestRecheck();
+                }
+                catch { }
             }, null, Timeout.Infinite, Timeout.Infinite);
             NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
             NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
@@ -156,10 +177,12 @@ namespace ClashWifi
                 _statusItem.Text = "状态：" + s.Mode;
                 _wifiItem.Text = string.Format("WLAN={0}  USB={1}", ShowSsid(s.WlanSsid), ShowSsid(s.UsbSsid));
                 _timeItem.Text = "更新时间：" + s.Timestamp.ToString("yyyy-MM-dd HH:mm:ss");
+                _pauseItem.Checked = s.Paused;
+                UpdatePausedMenuState(s.Paused);
 
                 string nl = Environment.NewLine;
                 string title = "ClashWiFi " + AppInfo.Version;
-                string modeLine = ClipText(ShortMode(s.Mode), 8);
+                string modeLine = ClipText(s.Paused ? "已暂停检测" : ShortMode(s.Mode), 8);
                 string tunLine = "TUN：" + (s.TunEnabled ? "on" : "off");
                 int fixedLength = title.Length + modeLine.Length + tunLine.Length + "WLAN：".Length + "USB：".Length + 4 * nl.Length;
                 int ssidBudget = 63 - fixedLength;
@@ -193,6 +216,14 @@ namespace ClashWifi
             {
                 _log.Error("更新托盘状态失败", ex);
             }
+        }
+
+        private void UpdatePausedMenuState(bool paused)
+        {
+            _recheckItem.Enabled = !paused;
+            _reloadItem.Enabled = !paused;
+            _manualNormalItem.Enabled = !paused;
+            _manualZeroItem.Enabled = !paused;
         }
 
         private static string ShortMode(string mode)
@@ -301,6 +332,11 @@ namespace ClashWifi
 
         private void OnNetworkAvailabilityChanged(object sender, NetworkAvailabilityEventArgs e)
         {
+            if (_orch.IsPaused)
+            {
+                _log.Info("已暂停检测，忽略网络可用性变化事件");
+                return;
+            }
             _log.Info(e.IsAvailable
                 ? "检测到网络已恢复，2 秒后立即重新检测"
                 : "检测到网络断开，2 秒后立即重新检测");
@@ -309,12 +345,18 @@ namespace ClashWifi
 
         private void OnNetworkAddressChanged(object sender, EventArgs e)
         {
+            if (_orch.IsPaused)
+            {
+                _log.Info("已暂停检测，忽略网络地址变化事件");
+                return;
+            }
             _log.Info("检测到 Wi-Fi/网络地址变化，2 秒后立即重新检测");
             ScheduleNetworkRecheck();
         }
 
         private void ScheduleNetworkRecheck()
         {
+            if (_orch.IsPaused) return;
             try { _netTimer.Change(2000, Timeout.Infinite); } catch { }
         }
 

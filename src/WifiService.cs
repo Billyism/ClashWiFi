@@ -124,6 +124,35 @@ namespace ClashWifi
             if (!string.IsNullOrEmpty(value) && !list.Contains(value)) list.Add(value);
         }
 
+        /// <summary>Disconnects the given wireless adapter using netsh wlan disconnect.</summary>
+        public bool Disconnect(string adapterAlias, out string message)
+        {
+            message = "";
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = System.IO.Path.Combine(Environment.SystemDirectory, "netsh.exe");
+                psi.Arguments = string.Format("wlan disconnect interface=\"{0}\"", adapterAlias);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                using (Process p = Process.Start(psi))
+                {
+                    string stdout = p.StandardOutput.ReadToEnd();
+                    string stderr = p.StandardError.ReadToEnd();
+                    p.WaitForExit(8000);
+                    message = ("netsh: " + (stdout + " " + stderr)).Replace("\r", " ").Replace("\n", " ").Trim();
+                    return p.HasExited && p.ExitCode == 0;
+                }
+            }
+            catch (Exception ex)
+            {
+                message = "netsh disconnect failed: " + ex.Message;
+                return false;
+            }
+        }
+
         /// <summary>
         /// Connects the given adapter to a saved profile and waits until the SSID matches expectedSsid.
         /// Uses netsh wlan connect (Windows supplies the saved password).

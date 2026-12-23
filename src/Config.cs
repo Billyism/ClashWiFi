@@ -47,6 +47,7 @@ namespace ClashWifi
         public bool TunOnNormal = false;
         public bool TunOnZero = true;
         public bool NotifyBalloon = true;
+        public bool PauseDisconnectUsb = true;  // pause action disconnects USB Wi-Fi from work SSID when possible
         public string WorkTrayColor = "";        // #RRGGBB; empty = built-in orange work tray icon
 
         // Timeouts (default 5 seconds)
@@ -199,7 +200,8 @@ namespace ClashWifi
   ""behavior"": {
     ""tunOnNormal"": false,
     ""tunOnZero"": true,
-    ""notifyBalloon"": true
+    ""notifyBalloon"": true,
+    ""pauseDisconnectUsb"": true
   },
 
   ""appearance"": {
@@ -291,6 +293,7 @@ namespace ClashWifi
                 TunOnNormal = GetBool(behavior, "tunOnNormal", TunOnNormal);
                 TunOnZero = GetBool(behavior, "tunOnZero", TunOnZero);
                 NotifyBalloon = GetBool(behavior, "notifyBalloon", NotifyBalloon);
+                PauseDisconnectUsb = GetBool(behavior, "pauseDisconnectUsb", PauseDisconnectUsb);
 
                 Dictionary<string, object> appearance = Sub(root, "appearance");
                 if (appearance.ContainsKey("workTrayColor")) ApplyAny(ref WorkTrayColor, appearance, "workTrayColor");
