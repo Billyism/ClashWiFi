@@ -33,6 +33,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 - 工位模式托盘图标支持自定义颜色：在设置中输入 `#RRGGBB` 颜色代码，或点击「选择颜色…」使用 Windows 原生取色器；渐变与描边自动生成，留空使用内置橙色图标。
 - 原生设置窗口：Wi-Fi 扫描、网卡下拉、订阅按 Clash Verge 名称下拉、自动读取 API 地址/密钥。
 - 单日志文件，超出上限自动清空重写；托盘右键可直接用记事本打开日志文件。
+- **GitHub 更新检测**：托盘点「检查更新」或启动时自动检查 `latest.json` 最新版本；默认通过 `https://gh-proxy.com/` 镜像访问 GitHub，也可以在同一设置页自行填写镜像前缀（支持 `{url}` 占位符模板）或留空直连。发现新版本时可打开带镜像的下载链接；私有仓库可额外填写只读 GitHub Token（仅直连时使用，不发送给镜像）。
 - 支持 `--dry-run` 只读诊断，不切换模式、不改系统状态。
 
 ## 安装
@@ -83,6 +84,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 - 开机自动启动（勾选式，直接读写当前用户的启动项）
 - 打开配置文件
 - 打开日志文件
+- 检查更新（发现新版本时显示「发现 vX.Y.Z」）
 - 设置
 - 退出
 
@@ -94,6 +96,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 - **订阅**：自动显示 Clash Verge 配置目录、API 地址与密钥读取状态；正常/工位订阅按 Verge 中的订阅名称选择。
 - **工位与路由**：工位主机地址/端口、TCP 探测、指定网段路由只读检查。
 - **行为与日志**：TUN 开关、暂停检测时断开 USB Wi-Fi、气泡通知、工位模式托盘图标颜色（输入 `#RRGGBB` 或点击「选择颜色…」呼出 Windows 原生取色器，实时预览 32/16px 效果，留空恢复默认橙色）、开机自动启动、Wi-Fi 连接超时（秒）、API 超时（秒）、单日志文件上限（MB）。
+- **更新**：启动时自动检查更新；GitHub 镜像地址（默认 `https://gh-proxy.com/`，支持 `{url}` 占位符，留空直连）；GitHub Token（仅私有仓库需要，直连时使用，不发送给镜像）。
 
 ## 配置文件
 
@@ -119,6 +122,9 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 | `behavior.notifyBalloon` | `true` | 模式变化弹气泡通知 |
 | `behavior.pauseDisconnectUsb` | `true` | 勾选「暂停检测（恢复正常上网）」并成功关闭 TUN、切回正常订阅后，是否断开 USB Wi-Fi 与工位 SSID 的连接 |
 | `appearance.workTrayColor` | `""` | 工位模式托盘图标顶部颜色，`#RRGGBB`（可省略 `#`）；留空使用内置橙色图标，渐变与描边自动推导 |
+| `update.autoCheck` | `true` | 启动时是否自动检查 GitHub 最新版本 |
+| `update.mirror` | `https://gh-proxy.com/` | GitHub 镜像地址；作为前缀拼接到原始 GitHub URL，或使用 `{url}` 占位符；留空表示直连 GitHub |
+| `update.token` | `""` | 可选的 GitHub 只读 Token，仅在直连 `raw.githubusercontent.com` 时作为 Authorization 头发送，不会发送给镜像；仓库公开时留空 |
 | `timeouts.connectMs` | `5000` | Wi-Fi 连接等待超时（毫秒） |
 | `timeouts.httpMs` | `5000` | 普通 API 请求超时（毫秒）；整包 PUT 重载单独使用至少 30 秒超时 |
 | `logging.maxBytes` | `1048576` | 单日志文件上限（字节，默认 1 MB），超限清空重写 |
@@ -151,7 +157,7 @@ powershell -ExecutionPolicy Bypass -File D:\code\clashwifi\build_installer.ps1
 - `assets\app.ico`：应用主图标（设置窗口、开始菜单、exe、安装/卸载项）
 - `assets\tray_normal.ico`、`assets\tray_work.ico`：托盘正常/工位模式图标
 - `tools\GenerateIcons.cs`：图标生成源码（多尺寸 ICO 绘制）
-- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.12）
+- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.13）
 
 ## 测试与诊断（只读，不会切换模式）
 

@@ -49,6 +49,10 @@ namespace ClashWifi
         private PictureBox _trayPreview32, _trayPreview16;
         private Label _trayColorHint;
 
+        // Update tab
+        private CheckBox _updateAuto;
+        private TextBox _updateMirror, _updateToken;
+
         public event Action<string> TrayColorSaved;
 
         public SettingsForm(AppConfig cfg, Action onSaved)
@@ -131,6 +135,17 @@ namespace ClashWifi
             TabPage tabBehavior = new TabPage("行为与日志");
             tabBehavior.Controls.Add(tBehavior);
             tabs.TabPages.Add(tabBehavior);
+
+            // ---------------- Tab 5: update check
+            TableLayoutPanel tUpdate = NewTable(3);
+            r = 0;
+            _updateAuto = AddCheck(tUpdate, r++, "启动时自动检查更新", cfg.UpdateAutoCheck, "启动后在后台检查 GitHub 最新版本；发现新版本时用托盘气泡提示");
+            _updateMirror = AddText(tUpdate, r++, "GitHub 镜像地址", cfg.UpdateMirror, "国内环境建议填写 GitHub 镜像前缀，例如 https://gh-proxy.com/；也可使用 {url} 占位符的模板；留空表示直连 GitHub");
+            _updateToken = AddText(tUpdate, r++, "GitHub Token（私有仓库可选）", cfg.UpdateToken, "仓库为公开时留空；仓库为私有时填写只读 Token。Token 仅在直连 raw.githubusercontent.com 时发送，不会发送给镜像");
+            _updateToken.UseSystemPasswordChar = true;
+            TabPage tabUpdate = new TabPage("更新");
+            tabUpdate.Controls.Add(tUpdate);
+            tabs.TabPages.Add(tabUpdate);
 
             FlowLayoutPanel bottom = new FlowLayoutPanel();
             bottom.Dock = DockStyle.Fill;
@@ -755,6 +770,20 @@ namespace ClashWifi
             Dictionary<string, object> appearance = new Dictionary<string, object>();
             appearance["workTrayColor"] = normalizedWorkColor;
 
+            string updateMirror = (_updateMirror.Text ?? "").Trim();
+            if (updateMirror.Length > 0 &&
+                !updateMirror.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !updateMirror.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("GitHub 镜像地址格式不正确，请输入以 http:// 或 https:// 开头的地址（例如 https://gh-proxy.com/），或留空直连。", "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _updateMirror.Focus();
+                return;
+            }
+            Dictionary<string, object> update = new Dictionary<string, object>();
+            update["autoCheck"] = _updateAuto.Checked;
+            update["mirror"] = updateMirror;
+            update["token"] = (_updateToken.Text ?? "").Trim();
+
             Dictionary<string, object> root = new Dictionary<string, object>();
             root["pollIntervalSeconds"] = (long)pollSeconds;
             root["wifi"] = wifi;
@@ -763,6 +792,7 @@ namespace ClashWifi
             root["route"] = route;
             root["behavior"] = behavior;
             root["appearance"] = appearance;
+            root["update"] = update;
             root["timeouts"] = timeouts;
             root["logging"] = logging;
 

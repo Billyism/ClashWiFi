@@ -29,6 +29,7 @@ namespace ClashWifi
         private readonly ToolStripMenuItem _reloadItem = new ToolStripMenuItem("重新加载配置并检测");
         private readonly ToolStripMenuItem _manualNormalItem = new ToolStripMenuItem("手动切到 三毛+喵喵");
         private readonly ToolStripMenuItem _manualZeroItem = new ToolStripMenuItem("手动切到工位模式");
+        private readonly ToolStripMenuItem _updateItem = new ToolStripMenuItem("检查更新");
         private readonly Icon _iconNormal;
         private Icon _iconZero;
         private bool _lastIsZero;
@@ -36,6 +37,9 @@ namespace ClashWifi
         private string _lastModeKey;
         private bool _hasStatus;
         private readonly System.Threading.Timer _netTimer;
+        private System.Threading.Timer _updateTimer;
+        private int _updateChecking;
+        private string _pendingDownloadUrl;
 
         public TrayApp(AppConfig cfg, Logger log, Orchestrator orch)
         {
@@ -103,6 +107,7 @@ namespace ClashWifi
             };
             ToolStripMenuItem exit = new ToolStripMenuItem("退出");
             exit.Click += delegate { ExitApp(); };
+            _updateItem.Click += delegate { CheckForUpdates(true); };
 
             _menu.Items.Add(_statusItem);
             _menu.Items.Add(_wifiItem);
@@ -116,6 +121,7 @@ namespace ClashWifi
             _menu.Items.Add(_startupItem);
             _menu.Items.Add(openConfig);
             _menu.Items.Add(openLog);
+            _menu.Items.Add(_updateItem);
             _menu.Items.Add(settings);
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(exit);
@@ -144,6 +150,12 @@ namespace ClashWifi
             _notify.ContextMenuStrip = _menu;
             _notify.Visible = true;
             _notify.DoubleClick += delegate { _orch.RequestRecheck(); };
+            _notify.BalloonTipClicked += delegate
+            {
+                string url = _pendingDownloadUrl;
+                _pendingDownloadUrl = null;
+                if (!string.IsNullOrEmpty(url)) OpenUrl(url);
+            };
 
             _orch.OnStatus = delegate(StatusSnapshot snap)
             {
@@ -151,16 +163,27 @@ namespace ClashWifi
                 catch { }
             };
             _orch.Start();
+
+            if (_cfg.UpdateAutoCheck)
+            {
+                _updateTimer = new System.Threading.Timer(delegate { CheckForUpdates(false); }, null, 4000, Timeout.Infinite);
+            }
         }
 
         private void ShowSettings()
         {
             try
             {
+                bool saved = false;
                 using (SettingsForm f = new SettingsForm(_cfg, delegate { _orch.RequestReloadConfig(); }))
                 {
                     f.TrayColorSaved += delegate(string colorText) { RefreshWorkIcon(colorText); };
                     f.ShowDialog();
+                    saved = f.DialogResult == DialogResult.OK;
+                }
+                if (saved)
+                {
+                    try { _cfg.ReloadFromFile(); } catch { }
                 }
             }
             catch (Exception ex)
@@ -207,6 +230,7 @@ namespace ClashWifi
                 string key = s.IsZero + "|" + s.Mode;
                 if (_hasStatus && key != _lastModeKey && _cfg.NotifyBalloon)
                 {
+                    _pendingDownloadUrl = null;
                     _notify.ShowBalloonTip(4000, "ClashWiFi", s.Mode, s.IsZero ? ToolTipIcon.Warning : ToolTipIcon.Info);
                 }
                 _lastModeKey = key;
@@ -215,6 +239,127 @@ namespace ClashWifi
             catch (Exception ex)
             {
                 _log.Error("更新托盘状态失败", ex);
+            }
+        }
+
+        private void CheckForUpdates(bool manual)
+        {
+            if (Interlocked.CompareExchange(ref _updateChecking, 1, 0) != 0)
+            {
+                if (manual)
+                {
+                    try { MessageBox.Show("正在检查更新，请稍候…", "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+                    catch { }
+                }
+                return;
+            }
+            if (manual)
+            {
+                try
+                {
+                    _updateItem.Enabled = false;
+                    _updateItem.Text = "检查更新中…";
+                }
+                catch { }
+            }
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateCheckResult result;
+                try
+                {
+                    result = UpdateChecker.Check(_cfg, _log);
+                }
+                catch (Exception ex)
+                {
+                    _log.Error("检查更新异常", ex);
+                    result = new UpdateCheckResult();
+                    result.Success = false;
+                    result.Error = ex.Message;
+                }
+                try
+                {
+                    _marshal.BeginInvoke((MethodInvoker)delegate
+                    {
+                        try { HandleUpdateResult(result, manual); }
+                        finally
+                        {
+                            Interlocked.Exchange(ref _updateChecking, 0);
+                            _updateItem.Enabled = true;
+                            if (result == null || !result.Success || !result.UpdateAvailable) _updateItem.Text = "检查更新";
+                        }
+                    });
+                }
+                catch { Interlocked.Exchange(ref _updateChecking, 0); }
+            });
+        }
+
+        private void HandleUpdateResult(UpdateCheckResult r, bool manual)
+        {
+            if (r == null || !r.Success)
+            {
+                string err = r == null ? "未知错误" : r.Error;
+                _log.Warn("检查更新失败: " + err);
+                if (manual)
+                {
+                    MessageBox.Show("检查更新失败：\n" + err + "\n\n可在“设置 → 更新”中修改 GitHub 镜像地址或填写 GitHub Token。",
+                        "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                return;
+            }
+            if (r.UpdateAvailable)
+            {
+                _updateItem.Text = "检查更新（发现 v" + r.LatestVersion + "）";
+                string url = UpdateChecker.BuildMirrorUrl(_cfg.UpdateMirror, r.DownloadUrl);
+                _log.Info("发现新版本 v" + r.LatestVersion + "（当前 v" + r.CurrentVersion + "），下载地址: " + url);
+                if (manual)
+                {
+                    string notes = (r.Notes ?? "").Trim();
+                    if (notes.Length > 500) notes = notes.Substring(0, 500) + "…";
+                    string msg = "发现新版本 v" + r.LatestVersion + "\n当前版本 v" + r.CurrentVersion;
+                    if (notes.Length > 0) msg += "\n\n" + notes;
+                    msg += "\n\n是否打开下载页面？";
+                    if (MessageBox.Show(msg, "ClashWiFi 检查更新", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    {
+                        OpenUrl(url);
+                    }
+                }
+                else
+                {
+                    _pendingDownloadUrl = url;
+                    _notify.ShowBalloonTip(6000, "ClashWiFi 发现新版本",
+                        "当前 v" + r.CurrentVersion + " → 最新 v" + r.LatestVersion + "，点击查看下载",
+                        ToolTipIcon.Info);
+                }
+            }
+            else
+            {
+                _log.Info("检查更新完成：当前已是最新版本 v" + r.CurrentVersion);
+                if (manual)
+                {
+                    MessageBox.Show("当前已是最新版本（v" + r.CurrentVersion + "）。", "ClashWiFi 检查更新",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+        }
+
+        private void OpenUrl(string url)
+        {
+            try
+            {
+                Uri uri;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out uri) ||
+                    (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                {
+                    _log.Warn("忽略无效的下载地址: " + url);
+                    return;
+                }
+                Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                _log.Error("打开下载地址失败", ex);
+                try { MessageBox.Show("打开下载地址失败：\n" + ex.Message + "\n\n地址：" + url, "ClashWiFi", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                catch { }
             }
         }
 
@@ -365,6 +510,7 @@ namespace ClashWifi
             try { NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged; } catch { }
             try { NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged; } catch { }
             try { _netTimer.Dispose(); } catch { }
+            try { if (_updateTimer != null) _updateTimer.Dispose(); } catch { }
             try { _orch.Stop(); } catch { }
             try { _notify.Visible = false; _notify.Dispose(); } catch { }
             ExitThread();

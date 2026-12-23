@@ -29,6 +29,7 @@ namespace ClashWifiTests
             TestMiniJson();
             TestPollInterval();
             TestConfig(cfg);
+            TestUpdateChecker();
             TestTrayColor();
             TestTunPatchShape();
             TestSections();
@@ -107,6 +108,7 @@ namespace ClashWifiTests
             Check(def.ConnectTimeoutMs == 5000 && def.HttpTimeoutMs == 5000, "default timeouts are 5s", null);
             Check(def.LogMaxBytes == 1048576, "default log max is 1MB", null);
             Check(def.PauseDisconnectUsb, "default pauseDisconnectUsb is true", null);
+            Check(def.UpdateAutoCheck && def.UpdateMirror == "https://gh-proxy.com/" && def.UpdateToken == "", "default update settings", null);
             string detected = def.ConfigDir;
             Check(!string.IsNullOrEmpty(detected), "Clash Verge config dir auto-detected", detected);
             List<ClashProfile> profiles = ProfileStore.LoadProfiles(def);
@@ -123,7 +125,7 @@ namespace ClashWifiTests
                 Check(!string.IsNullOrEmpty(zeroMarker), "Zero proxy marker auto-detected", zeroMarker);
             }
 
-            string custom = "{\"pollIntervalSeconds\":120,\"wifi\":{\"hotspotAdapter\":\"Wi-Fi\",\"hotspotSsid\":\"PhoneSSID\",\"usbAdapter\":\"WLAN 9\",\"usbSsid\":\"CampusSSID\",\"autoConnectHotspot\":false,\"autoConnectUsb\":false},\"clash\":{\"configDir\":\"D:\\\\verge\",\"normalProfileUid\":\"N1\",\"normalProfileFile\":\"\",\"zeroProfileUid\":\"Z1\",\"zeroProfileFile\":\"custom-zero.yaml\",\"zeroProxyMarker\":\"ZeroX\",\"controller\":\"http://127.0.0.1:9999\",\"secret\":\"abc\"},\"zero\":{\"host\":\"10.9.9.9\",\"port\":7999,\"probeTcp\":false},\"route\":{\"checkEnabled\":false,\"destination\":\"172.16.0.0\",\"mask\":\"255.240.0.0\"},\"behavior\":{\"tunOnNormal\":true,\"tunOnZero\":false,\"notifyBalloon\":false,\"pauseDisconnectUsb\":false},\"timeouts\":{\"connectMs\":5000,\"httpMs\":3000},\"logging\":{\"maxBytes\":102400}}";
+            string custom = "{\"pollIntervalSeconds\":120,\"wifi\":{\"hotspotAdapter\":\"Wi-Fi\",\"hotspotSsid\":\"PhoneSSID\",\"usbAdapter\":\"WLAN 9\",\"usbSsid\":\"CampusSSID\",\"autoConnectHotspot\":false,\"autoConnectUsb\":false},\"clash\":{\"configDir\":\"D:\\\\verge\",\"normalProfileUid\":\"N1\",\"normalProfileFile\":\"\",\"zeroProfileUid\":\"Z1\",\"zeroProfileFile\":\"custom-zero.yaml\",\"zeroProxyMarker\":\"ZeroX\",\"controller\":\"http://127.0.0.1:9999\",\"secret\":\"abc\"},\"zero\":{\"host\":\"10.9.9.9\",\"port\":7999,\"probeTcp\":false},\"route\":{\"checkEnabled\":false,\"destination\":\"172.16.0.0\",\"mask\":\"255.240.0.0\"},\"behavior\":{\"tunOnNormal\":true,\"tunOnZero\":false,\"notifyBalloon\":false,\"pauseDisconnectUsb\":false},\"timeouts\":{\"connectMs\":5000,\"httpMs\":3000},\"logging\":{\"maxBytes\":102400},\"update\":{\"autoCheck\":false,\"mirror\":\"https://mirror.example/{url}\",\"token\":\"tok\"}}";
             AppConfig c = new AppConfig();
             err = c.ApplyJson(custom);
             Check(err == null, "custom config json parses", err);
@@ -140,11 +142,33 @@ namespace ClashWifiTests
             Check(!c.PauseDisconnectUsb, "config behavior pauseDisconnectUsb", null);
             Check(c.ConnectTimeoutMs == 5000 && c.HttpTimeoutMs == 3000, "config timeouts", null);
             Check(c.LogMaxBytes == 102400, "config logging", null);
+            Check(!c.UpdateAutoCheck && c.UpdateMirror == "https://mirror.example/{url}" && c.UpdateToken == "tok", "config update", null);
 
             err = c.ApplyJson("{ not valid json");
             Check(err != null, "invalid config json reports error", null);
             err = c.ApplyJson("[]");
             Check(err != null, "non-object config json reports error", null);
+        }
+
+        private static void TestUpdateChecker()
+        {
+            string raw = "https://raw.githubusercontent.com/Billyism/ClashWiFi/main/latest.json";
+            Check(UpdateChecker.BuildMirrorUrl("", raw) == raw, "update mirror empty = direct", null);
+            Check(UpdateChecker.BuildMirrorUrl("https://gh-proxy.com/", raw) == "https://gh-proxy.com/" + raw, "update mirror prefix", null);
+            Check(UpdateChecker.BuildMirrorUrl("https://gh-proxy.com", raw) == "https://gh-proxy.com/" + raw, "update mirror adds slash", null);
+            Check(UpdateChecker.BuildMirrorUrl("https://m.example/?u={url}", raw) == "https://m.example/?u=" + raw, "update mirror url template", null);
+            Check(UpdateChecker.NormalizeVersion("v1.2.3") == "1.2.3" && UpdateChecker.NormalizeVersion("1.2.3-beta") == "1.2.3", "update normalize version", null);
+            Check(UpdateChecker.CompareVersions("1.0.13", "1.0.12") > 0, "update compare newer", null);
+            Check(UpdateChecker.CompareVersions("1.0.12", "1.0.12") == 0, "update compare equal", null);
+            Check(UpdateChecker.CompareVersions("1.0.9", "1.0.10") < 0, "update compare numeric parts", null);
+            Check(UpdateChecker.CompareVersions("v1.1", "1.0.99") > 0, "update compare length", null);
+            string err;
+            UpdateCheckResult parsed = UpdateChecker.ParseManifest("{\"version\":\"v99.0.0\",\"notes\":\"test\",\"downloadUrl\":\"https://example.com/setup.exe\"}", "test", out err);
+            Check(parsed != null && parsed.Success && parsed.UpdateAvailable && parsed.LatestVersion == "99.0.0" && parsed.DownloadUrl == "https://example.com/setup.exe", "update manifest parses newer", err);
+            parsed = UpdateChecker.ParseManifest("{\"version\":\"1.0.0\"}", "test", out err);
+            Check(parsed != null && parsed.Success && !parsed.UpdateAvailable, "update manifest parses older", err);
+            parsed = UpdateChecker.ParseManifest("not json", "test", out err);
+            Check(parsed == null && !string.IsNullOrEmpty(err), "update manifest rejects bad json", null);
         }
 
         private static void TestTrayColor()

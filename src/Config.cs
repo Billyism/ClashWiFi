@@ -50,6 +50,11 @@ namespace ClashWifi
         public bool PauseDisconnectUsb = true;  // pause action disconnects USB Wi-Fi from work SSID when possible
         public string WorkTrayColor = "";        // #RRGGBB; empty = built-in orange work tray icon
 
+        // Update check (GitHub releases manifest)
+        public bool UpdateAutoCheck = true;
+        public string UpdateMirror = "https://gh-proxy.com/"; // configurable GitHub mirror prefix or {url} template; empty = direct
+        public string UpdateToken = "";                       // optional GitHub token for private repo (direct requests only)
+
         // Timeouts (default 5 seconds)
         public int ConnectTimeoutMs = 5000;
         public int HttpTimeoutMs = 5000;
@@ -208,6 +213,12 @@ namespace ClashWifi
     ""workTrayColor"": """"
   },
 
+  ""update"": {
+    ""autoCheck"": true,
+    ""mirror"": ""https://gh-proxy.com/"",
+    ""token"": """"
+  },
+
   ""timeouts"": {
     ""connectMs"": 5000,
     ""httpMs"": 5000
@@ -298,6 +309,13 @@ namespace ClashWifi
                 Dictionary<string, object> appearance = Sub(root, "appearance");
                 if (appearance.ContainsKey("workTrayColor")) ApplyAny(ref WorkTrayColor, appearance, "workTrayColor");
                 WorkTrayColor = (WorkTrayColor ?? "").Trim();
+
+                Dictionary<string, object> update = Sub(root, "update");
+                UpdateAutoCheck = GetBool(update, "autoCheck", UpdateAutoCheck);
+                if (update.ContainsKey("mirror")) ApplyAny(ref UpdateMirror, update, "mirror");
+                if (update.ContainsKey("token")) ApplyAny(ref UpdateToken, update, "token");
+                UpdateMirror = (UpdateMirror ?? "").Trim();
+                UpdateToken = (UpdateToken ?? "").Trim();
 
                 Dictionary<string, object> timeouts = Sub(root, "timeouts");
                 ConnectTimeoutMs = ClampInt(GetInt(timeouts, "connectMs", ConnectTimeoutMs), 1000, 120000);
