@@ -36,7 +36,7 @@ namespace ClashWifiTests
 
             Logger log = new Logger(cfg);
             PayloadBuilder pb = new PayloadBuilder(cfg, log);
-            TestPayloads(pb);
+            TestPayloads(pb, cfg);
 
             Console.WriteLine();
             Console.WriteLine("== Dry-run diagnostics (read-only) ==");
@@ -231,7 +231,7 @@ namespace ClashWifiTests
             }
         }
 
-        private static void TestPayloads(PayloadBuilder pb)
+        private static void TestPayloads(PayloadBuilder pb, AppConfig cfg)
         {
             string outDir = Path.Combine(Path.GetTempPath(), "clashwifi-test");
             Directory.CreateDirectory(outDir);
@@ -249,7 +249,9 @@ namespace ClashWifiTests
                     Console.WriteLine("      dumped: " + smPath);
                     Check(smYaml.IndexOf("external-controller:", StringComparison.Ordinal) >= 0, "三毛 has external-controller", null);
                     Check(smYaml.IndexOf("proxy-groups:", StringComparison.Ordinal) >= 0, "三毛 has proxy-groups", null);
-                    Check(smYaml.IndexOf("192.0.2.10", StringComparison.Ordinal) < 0, "三毛 has no Zero host", null);
+                    string zeroHost = (cfg.ZeroHost ?? "").Trim();
+                    if (zeroHost.Length > 0)
+                        Check(smYaml.IndexOf(zeroHost, StringComparison.Ordinal) < 0, "三毛 has no Zero host", null);
                 }
                 catch (Exception ex) { Check(false, "三毛 payload dump", ex.Message); }
             }
@@ -265,7 +267,9 @@ namespace ClashWifiTests
                     string zPath = Path.Combine(outDir, "zero-payload.yaml");
                     File.WriteAllText(zPath, zYaml, new UTF8Encoding(false));
                     Console.WriteLine("      dumped: " + zPath);
-                    Check(zYaml.IndexOf("192.0.2.10", StringComparison.Ordinal) >= 0, "Zero has Zero host", null);
+                    string zeroHost = (cfg.ZeroHost ?? "").Trim();
+                    if (zeroHost.Length > 0)
+                        Check(zYaml.IndexOf(zeroHost, StringComparison.Ordinal) >= 0, "Zero has Zero host", null);
                 }
                 catch (Exception ex) { Check(false, "Zero payload dump", ex.Message); }
             }

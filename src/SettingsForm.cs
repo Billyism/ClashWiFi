@@ -120,7 +120,7 @@ namespace ClashWifi
             r = 0;
             _tunNormal = AddCheck(tBehavior, r++, "正常模式开启 TUN", cfg.TunOnNormal, "默认关闭；正常模式走主 Wi-Fi 热点");
             _tunZero = AddCheck(tBehavior, r++, "工位模式开启 TUN", cfg.TunOnZero, "默认开启；工位模式通过 TUN 经 USB Wi-Fi 走工位主机");
-            _pauseDisconnectUsb = AddCheck(tBehavior, r++, "暂停检测时断开 USB Wi-Fi", cfg.PauseDisconnectUsb, "勾选后，托盘选择“暂停检测（恢复正常上网）”成功关闭 TUN 并切回正常订阅时，会断开 USB 网卡与工位 SSID（工位 Wi-Fi）的连接；取消勾选则保留当前 USB Wi-Fi 连接");
+            _pauseDisconnectUsb = AddCheck(tBehavior, r++, "暂停检测时断开 USB Wi-Fi", cfg.PauseDisconnectUsb, "勾选后，托盘选择“暂停检测（恢复正常上网）”成功关闭 TUN 并切回正常订阅时，会断开 USB 网卡与工位 SSID 的连接；取消勾选则保留当前 USB Wi-Fi 连接");
             _balloon = AddCheck(tBehavior, r++, "模式变化时弹出气泡通知", cfg.NotifyBalloon, null);
             _workTrayColor = AddTrayColorRow(tBehavior, r++, "工位模式托盘图标颜色", cfg.WorkTrayColor);
             _workTrayColor.TextChanged += delegate { UpdateTrayColorPreview(); };
