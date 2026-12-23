@@ -1,6 +1,6 @@
 {
-  "version": "1.0.14",
-  "notes": "新增 GitHub 更新检测：支持自定义镜像地址，国内环境默认使用 gh-proxy.com 镜像；托盘点“检查更新”或启动时自动检查，发现新版本可直接打开下载地址。设置 → 更新可配置镜像地址、启动自动检查与私有仓库 Token。",
-  "releaseUrl": "https://github.com/Billyism/ClashWiFi/releases/tag/v1.0.14",
-  "downloadUrl": "https://github.com/Billyism/ClashWiFi/releases/download/v1.0.14/ClashWiFi-Setup-1.0.14.exe"
+  "version": "1.0.15",
+  "notes": "脱敏示例 SSID 与内网地址；仓库公开后可匿名通过镜像检查更新，无需填写 Token。",
+  "releaseUrl": "https://github.com/Billyism/ClashWiFi/releases/tag/v1.0.15",
+  "downloadUrl": "https://github.com/Billyism/ClashWiFi/releases/download/v1.0.15/ClashWiFi-Setup-1.0.15.exe"
 }

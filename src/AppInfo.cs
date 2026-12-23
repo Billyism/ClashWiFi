@@ -2,6 +2,6 @@ namespace ClashWifi
 {
     internal static class AppInfo
     {
-        public const string Version = "1.0.14";
+        public const string Version = "1.0.15";
     }
 }
