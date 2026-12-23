@@ -33,7 +33,7 @@ Windows 原生托盘小工具：根据电脑当前连接的 Wi-Fi，自动通过
 - 工位模式托盘图标支持自定义颜色：在设置中输入 `#RRGGBB` 颜色代码，或点击「选择颜色…」使用 Windows 原生取色器；渐变与描边自动生成，留空使用内置橙色图标。
 - 原生设置窗口：Wi-Fi 扫描、网卡下拉、订阅按 Clash Verge 名称下拉、自动读取 API 地址/密钥。
 - 单日志文件，超出上限自动清空重写；托盘右键可直接用记事本打开日志文件。
-- **GitHub 更新检测**：托盘点「检查更新」或启动时自动检查 `latest.json` 最新版本；默认通过 `https://gh-proxy.com/` 镜像访问 GitHub，也可以在同一设置页自行填写镜像前缀（支持 `{url}` 占位符模板）或留空直连。发现新版本时可打开带镜像的下载链接；私有仓库可额外填写只读 GitHub Token（仅直连时使用，不发送给镜像）。
+- **GitHub 更新检测**：托盘点「检查更新」或启动时自动检查 `latest.json` 最新版本；默认通过 `https://gh-proxy.com/` 镜像访问 GitHub，也可以在同一设置页自行填写镜像前缀（支持 `{url}` 占位符模板）或留空直连。发现新版本时可打开带镜像的下载链接；私有仓库可额外填写只读 GitHub Token（仅直连时使用，不发送给镜像；若更新检查实际走了 Token 直连，下载也会使用 GitHub 原地址，需要浏览器已登录有权限的账号）。
 - 支持 `--dry-run` 只读诊断，不切换模式、不改系统状态。
 
 ## 安装
@@ -157,7 +157,7 @@ powershell -ExecutionPolicy Bypass -File D:\code\clashwifi\build_installer.ps1
 - `assets\app.ico`：应用主图标（设置窗口、开始菜单、exe、安装/卸载项）
 - `assets\tray_normal.ico`、`assets\tray_work.ico`：托盘正常/工位模式图标
 - `tools\GenerateIcons.cs`：图标生成源码（多尺寸 ICO 绘制）
-- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.13）
+- `dist\installer\ClashWiFi-Setup-x.y.z.exe`：安装包（当前版本 1.0.14）
 
 ## 测试与诊断（只读，不会切换模式）
 

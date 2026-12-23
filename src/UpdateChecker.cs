@@ -17,6 +17,7 @@ namespace ClashWifi
         public string ReleaseUrl;
         public string DownloadUrl;
         public string SourceUrl;
+        public bool UsedDirectAuthenticated;
         public string Error;
     }
 
@@ -106,6 +107,7 @@ namespace ClashWifi
                 UpdateCheckResult parsed = TryFetchAndParse(c, token, out error);
                 if (parsed != null)
                 {
+                    parsed.UsedDirectAuthenticated = c.AllowAuth && token.Length > 0;
                     if (log != null) log.Info("检查更新成功: 来源=" + c.Label + "，最新=" + parsed.LatestVersion + "，当前=" + parsed.CurrentVersion);
                     return parsed;
                 }

@@ -309,7 +309,9 @@ namespace ClashWifi
             if (r.UpdateAvailable)
             {
                 _updateItem.Text = "检查更新（发现 v" + r.LatestVersion + "）";
-                string url = UpdateChecker.BuildMirrorUrl(_cfg.UpdateMirror, r.DownloadUrl);
+                string url = r.UsedDirectAuthenticated
+                    ? r.DownloadUrl
+                    : UpdateChecker.BuildMirrorUrl(_cfg.UpdateMirror, r.DownloadUrl);
                 _log.Info("发现新版本 v" + r.LatestVersion + "（当前 v" + r.CurrentVersion + "），下载地址: " + url);
                 if (manual)
                 {
